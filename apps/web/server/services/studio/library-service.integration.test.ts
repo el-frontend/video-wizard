@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -211,6 +212,30 @@ describe('LibraryService with PostgreSQL and the local store', () => {
         assetIds: ['500b4510-01de-4b36-a716-707f4bdf42cb'],
       })
     ).rejects.toBeInstanceOf(ValidationError);
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aPDsAAAAASUVORK5CYII=',
+      'base64'
+    );
+    const assets = new AssetService(fixture.db, dataDir);
+    const upload = (account: string) =>
+      assets.ingest(account, {
+        filename: 'pixel.png',
+        mediaType: 'image/png',
+        stream: Readable.from([png]),
+      });
+    const foreign = await upload(otherOwner);
+    await expect(
+      library.publish(owner, { ...component, id: 'foreign', assetIds: [foreign.id] })
+    ).rejects.toThrow(/no está disponible/);
+    const image = await upload(owner);
+    await expect(
+      library.publish(owner, {
+        ...style,
+        id: 'fuente',
+        assetIds: [image.id],
+        fonts: [{ assetId: image.id, family: 'Imagen', weight: { min: 400, max: 400 } }],
+      })
+    ).rejects.toThrow(/no es una fuente/);
   });
 });
 
@@ -240,7 +265,7 @@ describe('seed-studio-libraries CLI and HTTP library routes', () => {
           timeout: 15_000,
           env: {
             ...process.env,
-            DATABASE_URL: process.env.STUDIO_TEST_DATABASE_URL,
+            DATABASE_URL: fixture.connectionString,
             STUDIO_DATA_DIR: dataDir,
           },
         })

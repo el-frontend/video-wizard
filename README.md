@@ -6,11 +6,7 @@
 [![Python](https://img.shields.io/badge/Python-3.11-green)](https://www.python.org/)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](./CONTRIBUTING.md)
 
-Open-source toolkit for AI-powered video content workflows: identify
-viral clips, generate styled subtitles, and render social-ready vertical
-videos. Self-hostable, local-first, no SaaS lock-in.
-
-Video Wizard is a self-hosted alternative to tools like Opus Clip and Submagic. It works as an AI video clipper, an automatic subtitle generator (auto-captions with Whisper) and a short-form video maker for TikTok, Instagram Reels and YouTube Shorts. Built with Next.js, FastAPI and Remotion.
+Video Wizard is a local video editor for turning source clips and scripts into versioned projects. Select ranges in Shorts, edit layers and captions in the Designer, and export the saved revision with Remotion or HyperFrames. A local companion gives a linked Codex or Claude conversation the selected project context. Generated components can be reviewed, edited in the inspector and saved for reuse.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/el-frontend/video-wizard?style=social)](https://github.com/el-frontend/video-wizard/stargazers)
@@ -20,13 +16,16 @@ The studio uses a single Better Auth account for projects, media, tools and jobs
 
 ## What you get
 
-| Feature                  | Route                   | What it does                                                                                                  |
-| ------------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------- |
-| **Subtitle Generator**   | `/subtitle-generator`   | Upload or paste YouTube → transcribe (Whisper) → edit subtitles → pick from 9 templates → render via Remotion |
-| **Video Wizard**         | `/video-wizard`         | Full pipeline: transcribe → GPT-4o scores 30-90s viral clips → render the winners                             |
-| **Content Intelligence** | `/content-intelligence` | Paste a transcript → viral-clip analysis without uploading video                                              |
-| **Job History**          | `/jobs`                 | Per-user list of every transcription / render / clip / analysis with status, progress and error messages      |
-| **Remotion Studio**      | `/remotion`             | Reserved endpoint (501 after authentication)                                                                  |
+| Feature                   | Route                                                        | What it does                                                                                                  |
+| ------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| **Projects and Designer** | `/projects`, `/designer/[id]`                                | Import, edit, compare revisions and export MP4, keyframes and a dependency manifest.                          |
+| **Shorts**                | `/shorts`                                                    | Turn measured source ranges into separate editable projects.                                                  |
+| **Libraries**             | `/assets`, `/styles`, `/brands`, `/templates`, `/components` | Inspect media and publish or reuse pinned versions.                                                           |
+| **Subtitle Generator**    | `/subtitle-generator`                                        | Upload or paste YouTube → transcribe (Whisper) → edit subtitles → pick from 9 templates → render via Remotion |
+| **Video Wizard**          | `/video-wizard`                                              | Full pipeline: transcribe → GPT-4o scores 30-90s viral clips → render the winners                             |
+| **Content Intelligence**  | `/content-intelligence`                                      | Paste a transcript → viral-clip analysis without uploading video                                              |
+| **Job History**           | `/jobs`                                                      | Per-user list of every transcription / render / clip / analysis with status, progress and error messages      |
+| **Remotion Studio**       | `/remotion`                                                  | Reserved endpoint (501 after authentication)                                                                  |
 
 **Caption templates included:** viral, minimal, modern, default, highlight,
 colorshift, hormozi, mrbeast, mrbeastemoji.
@@ -44,10 +43,12 @@ colors and typography inside the video preview and exported media.
 
 ## Quick start
 
-Configure PostgreSQL and two independent private secrets, run the migration and seed the workspace explicitly. Open <http://localhost:3000/signin>. New accounts can also register at `/signup`. Local Whisper and manual clips work without provider keys.
+Configure PostgreSQL and two independent private secrets, run the migration and seed the workspace explicitly. Open <http://app.video-wizard.localhost:3000/signin>. New accounts can also register at `/signup`. Local Whisper and manual clips work without provider keys.
 
 - [Install, migrate and sign in](./docs/authentication.md)
 - [Docker Compose setup](./docs/DOCKER_SETUP.md)
+
+Local verification uses `pnpm studio:doctor` and `pnpm studio:verify-media <mp4> <durationMs> <width> <height> <fps> audio`. The doctor reports installed versions and HTTP health. Codex actions and one ElevenLabs recording were observed through an existing conversation. Live Claude continuation remains pending organization authorization. The repository uses MIT; Remotion has separate licensing terms. [Integrated acceptance](docs/verification/studio-integral.md) · [Design decisions](docs/verification/studio-decisions.md).
 
 ## Architecture
 
@@ -55,7 +56,9 @@ Configure PostgreSQL and two independent private secrets, run the migration and 
 apps/
 ├── web/                Next.js 16 + TS — UI, /api routes, queue worker
 ├── processing-engine/  Python + FastAPI — Whisper, FFmpeg, MediaPipe
-└── remotion-server/    Express + Remotion — caption rendering
+├── remotion-server/    Isolated preview and export service
+├── hyperframes-worker/ Native HTML/GSAP compiler adapter
+└── companion/          Local assistant transport and receipts
 packages/
 └── remotion-compositions/  9 caption templates as React components
 ```

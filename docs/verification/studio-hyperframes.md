@@ -41,3 +41,7 @@ El contenedor Linux de prueba usó init, red desactivada, 2 GiB de memoria compa
 `pnpm run test:hyperframes` ejecuta primero el productor de fixtures nativos y después el consumidor de Chrome. Su orden es obligatorio. Los casos focalizados están en `apps/hyperframes-worker/src/{native-acceptance,native-cancellation,interframe-audio}.test.ts` y `apps/remotion-server/server/native-preview-acceptance.test.mjs`.
 
 Después del último cambio, la regresión general `pnpm test` aprobó **10 de 10 paquetes**, sin caché, en **24,418 segundos**; web registró **217 pruebas aprobadas y tres omitidas**. Los recorridos nativos son verificaciones explícitas adicionales, y las comprobaciones de tipos y los hooks de los commits también pasaron. Las capturas, PCM, videos y registros técnicos se conservan localmente fuera de Git.
+
+## Integración posterior
+
+El recorrido del Diseñador con dos escenas ejecuta el mismo compilador y CLI 0.8.173. Descarga el MP4 publicado, decodifica sus pistas y contrasta la voz con los bytes medidos de entrada. La prueba separada de la demo real guarda keyframes de tres estilos y comprueba la maestra y los textos de origen. El despliegue debe verificar el mínimo de 1024 MiB en TMPDIR y salida del intento. [Medidas y límites de la aceptación](studio-integral.md) · [Montajes](../DOCKER_SETUP.md).

@@ -6,6 +6,12 @@ The browser talks to Next for identity, projects, owner-scoped media and process
 
 The route matrix, token profiles, iframe protocol and deployment boundaries are documented in the [authentication guide](./authentication.md).
 
+## Studio project lifecycle
+
+The editor and preview run on same-site sibling hosts. A short-lived ticket opens an instance-scoped iframe. Each project pins one engine, its component versions, style and assets. The local companion pairs an existing conversation with that project; scoped claims can stage a proposal or commit an observed action. The operator applies a proposal and can publish its component for reuse.
+
+The Studio export queue seals a snapshot at admission. Worker leases, attempt IDs and the database fence control promotion. Cancellation waits for the remote attempt to stop. The renderer reads assets and writes its staging directory; the worker verifies hashes and atomically promotes a manifest and media. The legacy render pipeline reconciles its separate receipts. [Integrated decisions](verification/studio-decisions.md).
+
 ## Feature Module Architecture (Screaming Architecture)
 
 ### Structure
@@ -17,7 +23,7 @@ apps/web/
 │   ├── video-wizard/page.tsx     # Video Wizard
 │   ├── subtitle-generator/page.tsx # Subtitle Generator
 │   ├── content-intelligence/page.tsx # Content Intelligence
-│   └── api/                      # 7 HTTP endpoints
+│   └── api/                      # Legacy HTTP endpoints
 │       ├── analyze-content/      # AI viral clip detection
 │       ├── create-clip/          # Create vertical clips
 │       ├── generate-subtitles/   # Generate subtitles

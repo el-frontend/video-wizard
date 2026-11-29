@@ -52,5 +52,6 @@ it('removes the incomplete render and never promotes an aborted job', async () =
       { signal: controller.signal, onProgress() {} }
     )
   ).rejects.toThrow();
-  expect(await readdir(workspace)).toEqual(['native-manifest.json']);
+  expect((await readdir(workspace)).sort()).toEqual(['cli-tmp', 'native-manifest.json']);
+  expect(await readdir(join(workspace, 'cli-tmp'))).toEqual([]);
 });

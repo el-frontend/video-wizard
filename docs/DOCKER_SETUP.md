@@ -53,3 +53,9 @@ docker build -t video-wizard-processing:local apps/processing-engine
 pnpm --filter web test --mode compose test/compose-install.test.mjs
 pnpm --filter web test --mode compose-python test/compose-install.test.mjs
 ```
+
+## Exportación e importación locales
+
+Prepara los directorios privados de `.studio-data/export-runtime` en el host y comprueba el usuario efectivo dentro del renderer con `docker compose exec remotion-server id`. El renderer necesita escribir en `/var/studio-export-staging`. Ejecuta `docker compose exec remotion-server df -Pk /var/studio-export-staging`. El CLI HyperFrames 0.8.173 comprueba al menos 1024 MiB libres tanto para TMPDIR como para salida. Cada intento crea su TMPDIR dentro del mismo staging. El worker necesita poder copiar desde staging y hacer rename desde incoming a published en el mismo filesystem. Comprueba la entrega con una exportación técnica por motor. El almacén de medios del renderer y el montaje publicado de web son de lectura.
+
+El registro opcional de Motion Studio requiere un bind privado para el registro 0600 y otro de lectura para la fuente, ambos en web. En un override de Compose asigna `STUDIO_IMPORT_SOURCES` a la ubicación del registro dentro de web. La ruta física que contiene cada entrada debe existir en ese contenedor. Reinicia sólo tu instalación tras verificar backup, migración, seed e imagen. Para recoger intentos, detén sus procesos, comprueba UUID, publicación y estado en PostgreSQL y retira únicamente el directorio huérfano identificado. Conserva recibos y publicaciones vigentes. [Importaciones](verification/studio-imports.md) · [Aceptación](verification/studio-integral.md).

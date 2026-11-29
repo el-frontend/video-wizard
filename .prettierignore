@@ -47,3 +47,6 @@ yarn.lock
 
 # Byte-preserved Motion Studio specifications
 packages/style-packs/packs/*/frame.md
+
+# Preserve formatting in historical operator instructions and examples
+/AGENTS.md

@@ -25,3 +25,7 @@ python3 -m unittest -v test_video_metadata
 The Python test generates a local fixture with FFmpeg and measures it with ffprobe. The browser fixture used real playback, authentication, PostgreSQL, and the worker. An HTTP fixture supplied the transcript and captured render requests. The checks cover the Remotion request and the media timeline in the player. They do not exercise Whisper inference or video encoding by the Remotion server.
 
 Older render requests can omit `sourceDurationMs`. The processing engine probes a local video inside `uploads/` or `output/`, resolves symlinks before checking containment, and accepts self-contained video containers. These are the existing public media mounts and have no per-user ownership model. The probe requires FFmpeg's `ffprobe` executable, which the processing engine image already includes. [FFmpeg probe reference](https://ffmpeg.org/ffprobe-all.html)
+
+## Regresión posterior
+
+El inicio de sesión actual usa Better Auth y las fuentes del build están incluidas localmente. El build aislado del editor genera las páginas de acceso. El recorrido `pnpm --filter web test --mode journey test/auth-journey.test.mjs` usa un propietario migrado, Whisper local, Chromium y el encoder del contenedor. El resultado observado de cada tramo y su revisión se registran en la [aceptación integral](studio-integral.md).

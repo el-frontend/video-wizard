@@ -2,11 +2,17 @@
 
 ## Project Overview
 
-Video Wizard is a monorepo application for AI-powered video content analysis, viral clip identification, and subtitle generation. It consists of three main services:
+Video Wizard is a monorepo application for AI-powered video content analysis, viral clip identification, and subtitle generation. The following three services describe the original media pipeline:
 
 1. **Web App** (Next.js 16 + TypeScript) - Frontend and API
 2. **Remotion Server** (Express + Remotion) - Video rendering with subtitles
 3. **Processing Engine** (Python + FastAPI) - Video processing and transcription
+
+### Current Studio
+
+Projects, Shorts, the Designer, libraries and jobs share a Better Auth account. A project pins Remotion or HyperFrames and exports a saved revision through a PostgreSQL worker. The editor and preview use sibling hostnames. The local companion binds an existing Codex or Claude conversation to a project. For the existing-chat ElevenLabs workflow, the chat uses its connected tool. Local editing and Whisper require no provider key. Use the legacy OpenAI key only when enabling an operation that actually calls that API.
+
+Setup, migration, isolated tests, assistant availability and operator evidence are in the [operation guide](docs/authentication.md), [Studio decisions](docs/verification/studio-decisions.md) and [acceptance report](docs/verification/studio-integral.md).
 
 ### Main Features
 
@@ -894,9 +900,9 @@ downloadVtt(subtitles, 'my-video');  // Downloads my-video.vtt
 
 ## Environment Variables
 
-Required in `apps/web/.env.local`:
+Provider and service settings in `apps/web/.env.local`:
 ```bash
-OPENAI_API_KEY=sk-...                           # OpenAI API key (required)
+OPENAI_API_KEY=sk-...                           # Optional, only for legacy features that call OpenAI
 NEXT_PUBLIC_PYTHON_ENGINE_URL=http://localhost:8000  # Processing engine URL
 REMOTION_SERVER_URL=http://localhost:3001            # Remotion render server
 PYTHON_ENGINE_INTERNAL_URL=http://processing-engine:8000  # Docker container URL
