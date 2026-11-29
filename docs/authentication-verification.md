@@ -41,3 +41,5 @@ El Compose autónomo de Python alcanzó `healthy` en 7,23 segundos. Su imagen de
 Finalmente se recompiló Next en la instalación real, se actualizaron web, worker, renderer contenido y procesador local, y se repitió el ingreso a Proyectos y la salida con la cuenta base. Las capturas de ambos tamaños volvieron a pasar revisión visual. Python y renderer respondieron correctamente a sus sondas mínimas. El arranque conserva los archivos y la base migrada y usa los nuevos hosts separados.
 
 Esta aceptación corresponde a autenticación. No sustituye la revisión R2 ni completa las tareas restantes del plan de video integral. Las [decisiones y sus costes](authentication-decisions.md) se conservan por separado.
+
+La verificación de los proyectos y exportaciones posteriores a 0008 está en la [aceptación integral](verification/studio-integral.md).

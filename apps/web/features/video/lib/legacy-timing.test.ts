@@ -78,7 +78,8 @@ describe('legacy subtitle timing boundaries', () => {
     ]);
 
     expect(cleaned.text).toBe('Caption');
-    expect(cleaned).not.toHaveProperty('words', secondsFixture[0].words);
+    expect(Reflect.get(cleaned, 'words')).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(cleaned))).not.toHaveProperty('words');
     expect(preserved).toEqual(secondsFixture[0]);
   });
 });

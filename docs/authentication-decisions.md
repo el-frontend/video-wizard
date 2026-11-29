@@ -29,3 +29,5 @@ Registro cronológico de las decisiones tomadas al ejecutar el [diseño](superpo
 | 23  | Conservar temporalmente los informes de revisión ignorados mientras la PR integral siga en borrador.                                       | La aceptación de autenticación no cierra la revisión R2 y los otros planes de video; mantener la evidencia local permite consultar sus límites y procedencia.                                              | Ocupa espacio local adicional; los informes no se publican, y su limpieza queda pendiente al cerrar la integración completa.                         |
 
 Las pruebas de medios usan recursos técnicos en una base dedicada. La migración de la instalación existente se hizo después de verificar un respaldo privado y la conservación de UUID, credenciales antiguas y relaciones de propiedad. Las credenciales, los respaldos y los informes locales no forman parte del repositorio.
+
+Las decisiones de edición, importación, motores, companion y exportación se recogen en las [decisiones de Studio](verification/studio-decisions.md).

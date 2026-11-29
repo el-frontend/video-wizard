@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdtemp, mkdir, writeFile, open, copyFile, cp, realpath, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, open, realpath, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { AssetService } from '../server/services/studio/asset-service';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -9,6 +9,7 @@ import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { hash } from 'bcryptjs';
+import { isolatedBuild, rendererSourceMounts } from '../test/isolated-build';
 import { authFixture } from '../server/auth/auth-test-fixture';
 
 async function port() {
@@ -19,52 +20,25 @@ async function port() {
   await new Promise<void>((done) => server.close(() => done()));
   return address.port;
 }
-async function isolatedBuild(root: string, space: string, env: NodeJS.ProcessEnv) {
-  const supplied = process.env.STUDIO_E2E_BUILD;
-  if (supplied) {
-    const path = await realpath(supplied);
-    if (path === root || !(await stat(join(path, '.d6-isolated-build'))).isFile())
-      throw Error('Expected a dedicated build copy');
-    return path;
-  }
-  const copy = join(space, 'build');
-  await mkdir(copy);
-  const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], {
-    cwd: root,
-    encoding: 'utf8',
-  }).split('\0');
-  for (const name of files.filter((f) =>
-    /^(apps\/web\/|packages\/|pnpm-workspace.yaml$|pnpm-lock.yaml$|package.json$)/.test(f)
-  )) {
-    const target = join(copy, name);
-    await mkdir(dirname(target), { recursive: true });
-    await copyFile(join(root, name), target);
-  }
-  const modules = execFileSync('git', ['ls-files', 'packages/*/package.json'], {
-    cwd: root,
-    encoding: 'utf8',
-  })
-    .trim()
-    .split('\n')
-    .map((path) => join(dirname(path), 'node_modules'));
-  for (const name of ['node_modules', 'apps/web/node_modules', ...modules]) {
-    if (await stat(join(root, name)).catch(() => null))
-      await cp(join(root, name), join(copy, name), { recursive: true, verbatimSymlinks: true });
-  }
-  execFileSync('pnpm', ['build'], { cwd: join(copy, 'apps/web'), env, stdio: 'inherit' });
-  return copy;
-}
 export default async function setup() {
   const root = resolve('../..'),
     space = await realpath(await mkdtemp(join(tmpdir(), 'vw-d6-e2e-')));
   const fixture = await authFixture(7);
   let child: ChildProcess | undefined,
+    worker: ChildProcess | undefined,
     containerStarted = false;
   const container = 'vw-d6-' + randomUUID();
   const stop = async () => {
-    if (child?.pid && child.exitCode === null && child.signalCode === null) {
-      child.kill('SIGTERM');
-      await Promise.race([once(child, 'exit'), delay(3000)]);
+    for (const proc of [worker, child]) {
+      if (proc?.pid && proc.exitCode === null && proc.signalCode === null) {
+        const exited = once(proc, 'exit');
+        proc.kill('SIGTERM');
+        await Promise.race([exited, delay(3000)]);
+        if (proc.exitCode === null && proc.signalCode === null) {
+          proc.kill('SIGKILL');
+          await exited;
+        }
+      }
     }
     if (containerStarted)
       execFileSync('docker', ['stop', '-t', '3', container], { stdio: 'ignore' });
@@ -82,6 +56,7 @@ export default async function setup() {
     await fixture.apply('0009_studio_imports.sql');
     await fixture.apply('0010_studio_proposals.sql');
     await fixture.apply('0011_studio_requests.sql');
+    await fixture.apply('0012_studio_exports.sql');
     const [webPort, renderPort] = await Promise.all([port(), port()]);
     const web = 'http://app.video-wizard.localhost:' + webPort,
       preview = 'http://preview.video-wizard.localhost:' + renderPort;
@@ -211,6 +186,12 @@ export default async function setup() {
       mediaType: 'audio/wav',
     });
     process.env.STUDIO_E2E_AUDIO = audio.id;
+    const nested = resolve(root, '../..');
+    if (
+      !process.env.STUDIO_DEMO_ROOT &&
+      (await stat(join(nested, 'videos/studio-demo-noticias/episode.json')).catch(() => null))
+    )
+      process.env.STUDIO_DEMO_ROOT = nested;
     if (process.env.STUDIO_DEMO_ROOT)
       sources.push({
         ownerId: owner,
@@ -221,6 +202,36 @@ export default async function setup() {
       });
     const registry = join(space, 'registry.json');
     await writeFile(registry, JSON.stringify(sources), { mode: 0o600 });
+    const exportsDir = join(space, 'exports');
+    const staging = join(exportsDir, 'staging');
+    await mkdir(staging, { recursive: true, mode: 0o700 });
+    const assets = new AssetService(fixture.db, data);
+    for (const [key, name, signal, codec, mime] of [
+      [
+        'STUDIO_E2E_MUSIC',
+        'musica.wav',
+        'aevalsrc=0.10*sin(2*PI*220*t)+0.05*sin(2*PI*330*t):s=48000:d=6',
+        'pcm_s16le',
+        'audio/wav',
+      ],
+      [
+        'STUDIO_E2E_CLIP',
+        'clip.mp4',
+        'testsrc2=size=640x360:rate=25:duration=6,lutyuv=y=val*0.22:u=(val-128)*0.22+128:v=(val-128)*0.22+128',
+        'libx264',
+        'video/mp4',
+      ],
+    ]) {
+      const file = join(space, name);
+      execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', signal, '-c', codec, file]);
+      process.env[key] = (
+        await assets.ingest(owner, {
+          stream: createReadStream(file),
+          filename: name,
+          mediaType: mime,
+        })
+      ).id;
+    }
     const env = {
       ...process.env,
       DATABASE_URL: fixture.connectionString,
@@ -231,6 +242,9 @@ export default async function setup() {
       STUDIO_PREVIEW_ORIGIN: preview,
       STUDIO_RENDER_SECRET: randomBytes(48).toString('hex'),
       STUDIO_DATA_DIR: data,
+      STUDIO_EXPORT_DIR: exportsDir,
+      WORKER_CONCURRENCY: '1',
+      WORKER_POLL_INTERVAL: '100',
       REMOTION_SERVER_URL: 'http://127.0.0.1:' + renderPort,
       PYTHON_ENGINE_INTERNAL_URL: 'http://127.0.0.1:1',
       OPENAI_API_KEY: '',
@@ -247,7 +261,12 @@ export default async function setup() {
         '--rm',
         '--name',
         container,
-        '--shm-size=1g',
+        '--shm-size=2g',
+        '--mount',
+        'type=bind,source=' + staging + ',target=/var/staging',
+        '-e',
+        'STUDIO_EXPORT_STAGING=/var/staging',
+        ...rendererSourceMounts(root),
         '-p',
         '127.0.0.1:' + renderPort + ':3001',
         '--mount',
@@ -269,9 +288,29 @@ export default async function setup() {
       { env, stdio: 'ignore' }
     );
     containerStarted = true;
+    const disk = JSON.parse(
+      execFileSync(
+        'docker',
+        [
+          'exec',
+          container,
+          'node',
+          '-e',
+          "const f=require('fs'),p='/var/staging';const m=f.statfsSync(p);console.log(JSON.stringify({bytes:m.bavail*m.bsize,uid:process.getuid(),gid:process.getgid(),device:f.statSync(p).dev}))",
+        ],
+        { encoding: 'utf8' }
+      )
+    );
+    if (disk.bytes < 1024 ** 3) throw Error('El staging aislado necesita al menos 1024 MiB.');
+    await writeFile(join(space, 'staging.json'), JSON.stringify(disk));
     const dir = join(build, 'apps/web'),
       log = await open(join(space, 'next.log'), 'wx', 0o600);
     try {
+      worker = spawn(process.execPath, ['--import', 'tsx', 'scripts/worker.ts'], {
+        cwd: dir,
+        env,
+        stdio: ['ignore', log.fd, log.fd],
+      });
       child = spawn(
         process.execPath,
         ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', String(webPort)],

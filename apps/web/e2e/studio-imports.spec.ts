@@ -1,4 +1,8 @@
-import { expect, test, shot, api } from './fixtures';
+import { createHash } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { ProjectRecord } from '@workspace/video-project';
+import { verifyPausedSeek, expect, test, shot, api } from './fixtures';
 test('imports a registered episode into its native preview, selects captions and inspects a layer', async ({
   studio: page,
 }) => {
@@ -21,11 +25,7 @@ test('imports a registered episode into its native preview, selects captions and
   await expect
     .poll(() => page.locator('html').getAttribute('data-time').then(Number))
     .toBeGreaterThan(250);
-  await page.getByRole('button', { name: 'Pausar', exact: true }).click();
-  await page.getByRole('slider', { name: 'Posición de reproducción' }).click();
-  await expect
-    .poll(() => page.locator('html').getAttribute('data-time').then(Number))
-    .toBeGreaterThan(50);
+  await verifyPausedSeek(page, 3000, 30);
   await page.getByRole('button', { name: /Primera escena.*Z/ }).click();
   await expect(page.getByRole('heading', { name: 'Inspector de capa' })).toBeVisible();
   await page.getByRole('button', { name: /Subtítulos.*Z/ }).click();
@@ -38,10 +38,27 @@ test('imports a registered episode into its native preview, selects captions and
 test('previews the registered operator demo with its verified style and single master track', async ({
   studio: page,
 }) => {
-  test.skip(
-    !process.env.STUDIO_DEMO_ROOT,
-    'Requires a read-only operator-selected Motion Studio source.'
-  );
+  test.setTimeout(180000);
+  const demoRoot = process.env.STUDIO_DEMO_ROOT;
+  if (!demoRoot) throw Error('La aceptación de la demo requiere STUDIO_DEMO_ROOT de solo lectura.');
+  const base = join(demoRoot, 'videos/studio-demo-noticias');
+  const episode = JSON.parse(await readFile(join(base, 'episode.json'), 'utf8')) as {
+    audioMaster: string;
+    scenes: { audio?: string; narration?: string }[];
+  };
+  const paths = [
+    join(base, 'episode.json'),
+    join(base, 'captions.json'),
+    join(base, 'frame.md'),
+    join(demoRoot, '.studio/projects/studio-demo-noticias/state.json'),
+    join(base, episode.audioMaster),
+    ...episode.scenes.flatMap((s) => (s.audio ? [join(base, s.audio)] : [])),
+  ];
+  const hash = async (file: string) =>
+    createHash('sha256')
+      .update(await readFile(file))
+      .digest('hex');
+  const before = await Promise.all(paths.map(hash));
   await api(page, '/api/studio/catalog', 'POST', {});
   page.on('response', async (response) => {
     if (
@@ -79,6 +96,69 @@ test('previews the registered operator demo with its verified style and single m
     .getByRole('button', { name: /Subtítulos.*Z/ })
     .click();
   await page.locator('.studio-stage').scrollIntoViewIfNeeded();
+  const path = new URL(page.url()).pathname.replace('/designer/', '/api/studio/projects/');
+  const original = await api<ProjectRecord>(page, path);
+  expect(original.document.durationMs).toBe(55000);
+  expect(original.importContext?.narration?.playback).toBe('master');
+  const styles = await api<{ id: string; version: number }[]>(
+    page,
+    '/api/studio/libraries/style?engine=hyperframes&verified=1'
+  );
+  const output = process.env.STUDIO_E2E_EVIDENCE!;
+  const fingerprints = [];
+  let head = original;
+  for (const id of [
+    'noticias-liquid-glass',
+    'noticias-elfrontend-web',
+    'noticias-modern-editorial',
+  ]) {
+    const ref = styles.filter((s) => s.id === id).sort((a, b) => b.version - a.version)[0];
+    expect(ref).toBeTruthy();
+    head = await api<ProjectRecord>(page, path, 'PUT', {
+      baseRevision: head.revision,
+      document: { ...head.document, styleRef: { id, version: ref.version } },
+    });
+    expect(head.document.scenes).toEqual(original.document.scenes);
+    expect(head.document.globalAudio).toEqual(original.document.globalAudio);
+    expect(head.document.scenes.at(-1)?.editorial?.narration).toBe(
+      episode.scenes.at(-1)?.narration
+    );
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-ready', 'yes', { timeout: 45000 });
+    for (const ms of [9000, 53000]) {
+      await page
+        .getByRole('slider', { name: 'Posición de reproducción' })
+        .evaluate((element, time) => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+            element,
+            String(time)
+          );
+          element.dispatchEvent(new Event('input', { bubbles: true }));
+          element.dispatchEvent(new Event('change', { bubbles: true }));
+        }, ms);
+      await expect
+        .poll(async () =>
+          Math.abs(Number(await page.locator('html').getAttribute('data-time')) - ms)
+        )
+        .toBeLessThan(34);
+      const image = await page
+        .locator('.studio-stage iframe')
+        .screenshot({ path: join(output, id + '-' + ms + '.png') });
+      fingerprints.push(createHash('sha256').update(image).digest('hex'));
+    }
+  }
+  expect(new Set(fingerprints).size).toBe(6);
+  expect(await Promise.all(paths.map(hash))).toEqual(before);
+  await writeFile(
+    join(output, 'demo-verificada.json'),
+    JSON.stringify({
+      sourceHashes: before,
+      frames: fingerprints,
+      masterHash: before[4],
+      closure: episode.scenes.at(-1)?.narration,
+      importHash: original.importContext?.hash,
+    })
+  );
   await shot(page, 'real-motion-demo', 1440);
 });
 

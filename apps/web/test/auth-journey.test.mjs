@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import dns from 'node:dns';
 import { createServer } from 'node:net';
-import { mkdir, mkdtemp, open, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { hash } from 'bcryptjs';
 import { it, expect, vi } from 'vitest';
+import { isolatedBuild, rendererSourceMounts } from './isolated-build';
 import { authFixture } from '../server/auth/auth-test-fixture';
 
 async function port() {
@@ -206,7 +207,16 @@ it.skipIf(import.meta.env.MODE !== 'journey')(
         'INSERT INTO users(id,email,name,password_hash) VALUES($1,$2,$3,$4)',
         [owner, email, 'Cuenta técnica A', await hash(password, 4)]
       );
-      await fixture.apply('0008_better_auth.sql');
+      for (const migration of [
+        '0008_better_auth.sql',
+        '0009_studio_imports.sql',
+        '0010_studio_proposals.sql',
+        '0011_studio_requests.sql',
+        '0012_studio_exports.sql',
+      ])
+        await fixture.apply(migration);
+      const build = await isolatedBuild(root, workspace, env);
+      const webDir = join(build, 'apps/web');
       execFileSync(
         'docker',
         [
@@ -216,7 +226,9 @@ it.skipIf(import.meta.env.MODE !== 'journey')(
           '--rm',
           '--name',
           container,
-          '--shm-size=1g',
+          '--init',
+          '--shm-size=2g',
+          ...rendererSourceMounts(root),
           '-p',
           '127.0.0.1:' + rendererPort + ':3001',
           '--mount',
@@ -238,8 +250,18 @@ it.skipIf(import.meta.env.MODE !== 'journey')(
       await start(
         'python',
         join(py, '.venv/bin/python'),
-        ['-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', String(pythonPort)],
-        py
+        [
+          '-m',
+          'uvicorn',
+          'main:app',
+          '--app-dir',
+          py,
+          '--host',
+          '127.0.0.1',
+          '--port',
+          String(pythonPort),
+        ],
+        workspace
       );
       await start(
         'next',
@@ -252,13 +274,22 @@ it.skipIf(import.meta.env.MODE !== 'journey')(
           '--port',
           String(webPort),
         ],
-        resolve('.')
+        webDir
       );
       await Promise.all([
         ready(web + '/signin'),
         ready(renderer + '/health'),
         ready(env.PYTHON_ENGINE_INTERNAL_URL + '/health'),
       ]);
+      const doctor = JSON.parse(
+        execFileSync(
+          process.execPath,
+          ['--import', 'tsx', join(root, 'scripts/studio-doctor.ts')],
+          { cwd: root, env, encoding: 'utf8' }
+        )
+      );
+      expect(doctor.services.map((s) => s.available)).toEqual([true, true, true]);
+      await writeFile(join(workspace, 'doctor.json'), JSON.stringify(doctor));
       await checkAnonymousRoutes(web);
       console.info('Private page redirects and all application API guards passed.');
       let cookie = await credentials('sign-in/email', email);
@@ -374,7 +405,7 @@ it.skipIf(import.meta.env.MODE !== 'journey')(
       const caption = { id: 'manual', startMs: 100, endMs: 900, text: 'Prueba técnica' };
       // The catalog uses the same storage and scoped database as this installation.
       execFileSync('pnpm', ['--filter', 'web', 'auth:seed'], {
-        cwd: root,
+        cwd: build,
         env: { ...env, SEED_USER_EMAIL: email },
         stdio: 'ignore',
       });
@@ -507,7 +538,7 @@ it.skipIf(import.meta.env.MODE !== 'journey')(
       );
       const bearer = { headers: { authorization: 'Bearer ' + token } };
       await status(await api(jobPath, cookie, null, bearer), 401);
-      await start('worker', 'pnpm', ['--filter', 'web', 'worker'], root);
+      await start('worker', 'pnpm', ['--filter', 'web', 'worker'], build);
       cookie = await credentials('sign-in/email', email);
       const browserLoginWindow = Date.now() + 11000;
       let result;

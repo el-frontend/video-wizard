@@ -23,7 +23,7 @@ pnpm companion bind codex --session-file /ruta/privada/al/vinculo.json
 pnpm companion status --binding-id ID
 ```
 
-El archivo de Codex requiere permisos privados, el UUID del hilo seleccionado por el operador en `codexThreadId` y el checkout en `workspace`. La CLI devuelve un `bindingId` local. Los IDs de conversación se guardan en archivos con modo `0600` bajo `.studio-data/companion`, o el directorio configurado en `STUDIO_DATA_DIR`. Usa el mismo directorio para todos los procesos que accedan a esos vínculos.
+El archivo de Codex requiere permisos privados, el UUID del hilo seleccionado por el operador en `codexThreadId` y el checkout en `workspace`. La CLI devuelve un `bindingId` local. Los IDs de conversación se guardan en archivos con modo `0600` bajo `.studio/companion`, o el directorio privado configurado en `STUDIO_COMPANION_DIR`, fuera del montaje de medios. Para recuperar una vinculación anterior, usa `node scripts/local-studio.mjs companion migrate --binding-id "$B" --legacy-dir "$ORIGEN_PRIVADO"` y verifica que conserva el destino. Usa el mismo directorio para todos los procesos que accedan a esos vínculos.
 
 Cuando se autorice una nueva verificación de Claude en un entorno habilitado, `pnpm companion bind claude` crea una conversación gestionada con `claude -p --verbose --output-format stream-json`. Companion conserva el `session_id` de la CLI cuando coinciden los eventos de inicio y resultado. Cada envío usa `--resume` con ese ID y verifica que el resultado corresponda a la misma sesión. Mantén esa conversación a cargo de companion. El bloqueo local excluye ejecuciones simultáneas de companion y se libera al terminar el proceso, incluido el timeout controlado. Si el proceso de companion se interrumpe abruptamente y queda un archivo de bloqueo, verifica que tanto su dueño como la CLI hija hayan terminado antes de eliminarlo. [Referencia de la CLI de Claude Code](https://code.claude.com/docs/en/cli-reference).
 
@@ -38,7 +38,7 @@ pnpm --filter @workspace/companion exec tsx scripts/companion-probe.ts --provide
 
 ## Contrato para el dispatcher
 
-El paquete de Node `@workspace/companion` exporta `BindingStore`, `CodexTransport`, `ClaudeTransport` y `RequestEnvelopeSchema`. El dispatcher debe resolver el `bindingId` desde el almacén del checkout y construir el sobre con el proveedor, proyecto, revisión base, motor y selección del contrato de F2, más `requestId` y el locator del callback autorizado por el servidor. El sobre rechaza propiedades desconocidas como `sessionId`. El callback usa una URL HTTP(S) sin credenciales, consulta ni fragmento. Usa `callback: null` únicamente en la prueba de conexión. La autorización de la API, el estado persistente de la solicitud y las transiciones por callback pertenecen al dispatcher.
+El paquete de Node `@workspace/companion` exporta `BindingStore`, `CodexTransport`, `ClaudeTransport` y `RequestEnvelopeSchema`. El dispatcher resuelve el `bindingId` desde el almacén del checkout y construye el sobre con el proveedor, proyecto, revisión base, motor y selección del contrato de F2, más `requestId` y el locator del callback autorizado por el servidor. El sobre rechaza propiedades desconocidas como `sessionId`. El callback usa una URL HTTP(S) sin credenciales, consulta ni fragmento. Usa `callback: null` únicamente en la prueba de conexión. La autorización de la API, el estado persistente de la solicitud y las transiciones por callback pertenecen al dispatcher.
 
 `probe(binding)` comprueba compatibilidad de CLI, autenticación local y validez del vínculo. `dispatch(binding, envelope)` emite un `DeliveryReceipt` con `sent`, `failed` o `delivery-unknown`. El resultado puede incluir un ID de entrega y un aviso redactado. Conserva las entregas inciertas para revisión sin reenviarlas automáticamente. En Codex el mensaje viaja como argumento de la CLI local, así que el sobre debe llevar referencias y evitar credenciales.
 
@@ -52,3 +52,7 @@ pnpm test --output-logs=errors-only
 ```
 
 Las pruebas automatizadas simulan las respuestas de CLI y usan directorios temporales para los vínculos. Cubren argumentos, asociación del ACK al hilo, timeout sin reenvío, validación del destino, autenticación, persistencia del rechazo OAuth, revinculación explícita, respuesta de la sesión original, avisos de arranque y contención entre instancias del almacén.
+
+## Resultado posterior con la conversación raíz
+
+En el build técnico `b83954c` se observó la llegada real al chat raíz de Codex. El componente se revisó y aplicó explícitamente, su versión posterior se guardó en el catálogo y se reutilizó en otro proyecto. El titular y la toma de voz registraron la revisión exacta de resultado. Una sola generación ElevenLabs produjo 3,520 s de voz; Whisper observó ocho palabras. Las pruebas posteriores reproducen esos bytes con transporte controlado. Un cambio visual conserva la voz existente. La continuación real de Claude sigue pendiente por el rechazo de organización, según decidió el operador. [Operaciones de companion](../companion.md) · [Aceptación integral](studio-integral.md).

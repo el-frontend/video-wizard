@@ -53,3 +53,6 @@ next-env.d.ts
 
 /.studio/backups/
 /.studio/companion/
+
+# Private Studio acceptance evidence
+/artifacts/studio-qa/

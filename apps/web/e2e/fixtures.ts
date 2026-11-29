@@ -1,5 +1,6 @@
 import { test as base, expect, type Page, type BrowserContext } from '@playwright/test';
 import { join } from 'node:path';
+import { request } from 'node:http';
 export { expect };
 let cookies: Awaited<ReturnType<BrowserContext['cookies']>> | undefined;
 export const test = base.extend<{ studio: Page }>({
@@ -50,4 +51,66 @@ export async function shot(page: Page, name: string, width: number) {
   await page.screenshot({
     path: join(process.env.STUDIO_E2E_EVIDENCE!, name + '-' + width + '.png'),
   });
+}
+
+// Simulate only the provider response. Authentication, staging, application and receipts use HTTP.
+export async function action<T>(
+  path: string,
+  token: string,
+  body: unknown,
+  upload = false
+): Promise<T> {
+  const origin = new URL(process.env.STUDIO_E2E_URL!);
+  const payload = upload ? (body as Buffer) : Buffer.from(JSON.stringify(body));
+  const response = await new Promise<{ status: number; body: string }>((done, reject) => {
+    const call = request(
+      {
+        hostname: '127.0.0.1',
+        port: origin.port,
+        path,
+        method: 'POST',
+        headers: {
+          host: origin.host,
+          authorization: 'Bearer ' + token,
+          'content-type': upload ? 'audio/mpeg' : 'application/json',
+          'content-length': payload.length,
+          ...(upload && { 'x-studio-filename': 'voz.mp3' }),
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('error', reject);
+        res.on('end', () =>
+          done({ status: res.statusCode!, body: Buffer.concat(chunks).toString() })
+        );
+      }
+    );
+    call.on('error', reject);
+    call.end(payload);
+  });
+  const result = JSON.parse(response.body);
+  expect(response.status, result.error).toBeLessThan(300);
+  return result.data;
+}
+
+export async function verifyPausedSeek(page: Page, durationMs: number, fps: number) {
+  const slider = page.getByRole('slider', { name: 'Posición de reproducción' });
+  const clock = async () => Number(await page.locator('html').getAttribute('data-time'));
+  await page.getByRole('button', { name: 'Pausar', exact: true }).click();
+  // Leave enough time to expose a clock that is still running.
+  await page.waitForTimeout(150);
+  const paused = await clock();
+  await page.waitForTimeout(220);
+  expect(await clock()).toBe(paused);
+  await slider.press('Home');
+  await expect.poll(clock).toBe(0);
+  const viewport = page.locator('.studio-stage iframe').first();
+  const initial = await viewport.screenshot();
+  await slider.press('End');
+  await expect.poll(clock).toBeGreaterThanOrEqual(durationMs - Math.ceil(1000 / fps) - 1);
+  expect(await clock()).toBeLessThan(durationMs);
+  await slider.press('Home');
+  await expect.poll(clock).toBe(0);
+  await expect.poll(async () => Buffer.compare(initial, await viewport.screenshot())).toBe(0);
 }
