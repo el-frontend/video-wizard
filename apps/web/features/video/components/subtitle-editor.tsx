@@ -18,18 +18,18 @@ interface SubtitleEditorProps {
 }
 
 /**
- * Format time from seconds to MM:SS.ms format
- * @param seconds - Time in seconds (e.g., 1.5, 65.37)
- * @returns Formatted time string (e.g., "00:01.50", "01:05.37")
+ * Format time from seconds to MM:SS.mmm format
+ * @param seconds - Time in seconds (e.g., 1.5, 59.875)
+ * @returns Formatted time string (e.g., "00:01.500", "00:59.875")
  */
 function formatTime(seconds: number): string {
-  const totalCentiseconds = Math.round(seconds * 100);
-  const totalSeconds = Math.floor(totalCentiseconds / 100);
+  const totalMilliseconds = Math.round(seconds * 1000);
+  const totalSeconds = Math.floor(totalMilliseconds / 1000);
   const minutes = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
-  const centiseconds = totalCentiseconds % 100;
+  const milliseconds = totalMilliseconds % 1000;
 
-  return `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(centiseconds).padStart(2, '0')}`;
+  return `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(milliseconds).padStart(3, '0')}`;
 }
 
 export function SubtitleEditor({
