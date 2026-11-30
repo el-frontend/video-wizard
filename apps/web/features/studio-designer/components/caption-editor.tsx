@@ -235,7 +235,11 @@ export function CaptionEditor({
       if (token !== importToken.current) return;
       apply(imported);
       setNewCue(null);
-      setMessage('Subtítulos importados.');
+      setMessage(
+        imported.length === 1
+          ? 'Se importó 1 subtítulo.'
+          : `Se importaron ${imported.length} subtítulos.`
+      );
     } catch (e) {
       if (token === importToken.current)
         setMessage(e instanceof Error ? e.message : 'No se pudo leer el archivo.');
