@@ -61,3 +61,10 @@ it.each(['srt', 'vtt'] as const)('round trips literal escape names in %s', (form
     { ...cue, id: expect.any(String) },
   ]);
 });
+
+it('preserves italic markup and escaped literal text in an imported WebVTT cue', () => {
+  const file = 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\n<i>Hola</i> &lt;b&gt;\n';
+  const imported = parseCaptionFile(file, 'vtt');
+  expect(imported[0]?.text).toBe('<i>Hola</i> <b>');
+  expect(serializeCaptionFile(imported, 'vtt')).toBe(file);
+});
