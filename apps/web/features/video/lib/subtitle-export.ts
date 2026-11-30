@@ -62,7 +62,11 @@ export function subtitlesToVtt(subtitles: SubtitleSegment[]): string {
     .map((segment, index) => {
       const startTime = formatTimestamp(segment.start, '.');
       const endTime = formatTimestamp(segment.end, '.');
-      return `${index + 1}\n${startTime} --> ${endTime}\n${segment.text}`;
+      const text = segment.text
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;');
+      return `${index + 1}\n${startTime} --> ${endTime}\n${text}`;
     })
     .join('\n\n');
 
