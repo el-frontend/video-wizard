@@ -8,6 +8,8 @@
  * - Output: SRT/VTT standard timestamp format
  */
 
+import { escapeWebVttText } from '@/lib/webvtt-text';
+
 import type { SubtitleSegment } from '../types';
 
 function formatTimestamp(seconds: number, separator: ',' | '.'): string {
@@ -62,10 +64,7 @@ export function subtitlesToVtt(subtitles: SubtitleSegment[]): string {
     .map((segment, index) => {
       const startTime = formatTimestamp(segment.start, '.');
       const endTime = formatTimestamp(segment.end, '.');
-      const text = segment.text
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;');
+      const text = escapeWebVttText(segment.text);
       return `${index + 1}\n${startTime} --> ${endTime}\n${text}`;
     })
     .join('\n\n');
