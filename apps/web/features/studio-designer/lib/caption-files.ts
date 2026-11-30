@@ -1,4 +1,5 @@
 import type { CaptionCue } from '@workspace/video-project';
+import { decodeWebVttText, escapeWebVttText } from '@/lib/webvtt-text';
 import { checkCue } from './caption-editing';
 
 type Format = 'srt' | 'vtt';
@@ -37,11 +38,12 @@ export function parseCaptionFile(text: string, format: Format): CaptionCue[] {
       throw new RangeError('Intervalo inválido en el subtítulo ' + (cues.length + 1) + '.');
     if (lines.some((line) => /^\S+\s+-->\s+\S+/.test(line)))
       throw new RangeError('Separa cada subtítulo con una línea en blanco.');
+    const cueText = lines.join('\n');
     const cue = {
       id: crypto.randomUUID(),
       startMs: timestamp(times[1]!, format),
       endMs: timestamp(times[2]!, format),
-      text: lines.join('\n'),
+      text: format === 'vtt' ? decodeWebVttText(cueText) : cueText,
     };
     checkCue(cue);
     cues.push(cue);
@@ -65,7 +67,7 @@ export function serializeCaptionFile(cues: CaptionCue[], format: Format): string
     return [
       String(i + 1),
       formatTime(cue.startMs, format) + ' --> ' + formatTime(cue.endMs, format),
-      cue.text,
+      format === 'vtt' ? escapeWebVttText(cue.text) : cue.text,
     ].join('\n');
   });
   return (format === 'vtt' ? 'WEBVTT\n\n' : '') + blocks.join('\n\n') + '\n';

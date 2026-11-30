@@ -31,3 +31,33 @@ it('rejects a missing cue or header separator rather than dropping a caption', (
     text: 'Una línea',
   });
 });
+
+it('decodes WebVTT text escapes once and keeps both cue intervals', () => {
+  const text = [
+    'WEBVTT',
+    '',
+    '1',
+    '00:00:59.875 --> 00:01:00.125',
+    '¿Qué significa &lt;b&gt; &amp;amp; --&gt;?',
+    '',
+    '2',
+    '00:01:00.250 --> 00:01:01.500',
+    'Segunda línea',
+  ].join('\n');
+  expect(parseCaptionFile(text, 'vtt')).toEqual([
+    {
+      id: expect.any(String),
+      startMs: 59875,
+      endMs: 60125,
+      text: '¿Qué significa <b> &amp; -->?',
+    },
+    { id: expect.any(String), startMs: 60250, endMs: 61500, text: 'Segunda línea' },
+  ]);
+});
+
+it.each(['srt', 'vtt'] as const)('round trips literal escape names in %s', (format) => {
+  const cue = { id: 'a', startMs: 59875, endMs: 60125, text: '¿Qué significa &amp; <b>?' };
+  expect(parseCaptionFile(serializeCaptionFile([cue], format), format)).toEqual([
+    { ...cue, id: expect.any(String) },
+  ]);
+});
