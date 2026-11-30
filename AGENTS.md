@@ -14,6 +14,17 @@ Projects, Shorts, the Designer, libraries and jobs share a Better Auth account. 
 
 Setup, migration, isolated tests, assistant availability and operator evidence are in the [operation guide](docs/authentication.md), [Studio decisions](docs/verification/studio-decisions.md) and [acceptance report](docs/verification/studio-integral.md).
 
+### Setup and verification
+
+Install the pinned dependencies from the repository root with `pnpm install --frozen-lockfile`. Run `pnpm --filter web typecheck` and `pnpm --filter web test <path-to-test>` for a web change. For local Studio setup and database-backed tests, follow the [operation guide](docs/authentication.md).
+
+### Code review rules
+
+1. **Verify the timestamp unit at each boundary.** The legacy Subtitle Generator stores milliseconds, its SRT/VTT helpers and legacy Remotion captions take seconds, and Studio caption documents use integer milliseconds. Test a fractional timestamp across a minute boundary when changing a conversion or serializer. A conversion in two places can shift every caption.
+2. **Preserve editable copies when switching engines.** In the Studio copy and export flows, retain pinned library references so users can replace incompatible items in the Designer. Surface incompatible references through export validation before rendering. Rejecting the copy would remove the editing path users need to resolve them.
+3. **Verify the saved revision before rendering.** For Studio export changes, check that the queued job refers to the owner's saved revision. The worker must render the requested snapshot even if the project is edited after the job is queued.
+4. **Keep business decisions in services.** In web API routes, handle the request and response, and delegate validation and workflow decisions to the corresponding service. Studio entry points should share the same ownership and revision checks.
+
 ### Main Features
 
 1. **Video Wizard** (`/video-wizard`) - Full viral clip analysis pipeline
