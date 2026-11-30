@@ -455,6 +455,7 @@ export class ProjectService {
       // Incomplete timing and missing import slots are valid reasons to keep a draft copy.
       const editableIssues = new Set([
         'empty-project',
+        'source-end-range',
         'layer-overflow',
         'cue-overflow',
         'word-overflow',
