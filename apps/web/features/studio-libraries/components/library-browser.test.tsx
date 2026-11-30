@@ -14,6 +14,7 @@ import {
 import { afterEach, expect, it, vi } from 'vitest';
 import { initialTemplates } from '@/server/services/studio/initial-templates';
 import type { EntryOf, LibraryRef } from '@workspace/video-project';
+import { InstantiateForm, TemplateEditor } from './template-editor';
 import { LibraryBrowser } from './library-browser';
 import { useLibrary } from '../hooks/use-library';
 
@@ -107,5 +108,37 @@ it.each([undefined, 'remotion'] as const)(
     });
     expect(hook.result.current.entries).toEqual([template]);
     expect(hook.result.current.loading).toBe(false);
+  }
+);
+
+it.each(['remotion', 'hyperframes'] as const)(
+  'labels and sends %s when publishing and instantiating',
+  async (engine) => {
+    const label = 'Motor · ' + (engine === 'remotion' ? 'Remotion' : 'HyperFrames');
+    const publish = vi.fn(async () => {});
+    const submitted: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (_url, options) => {
+        if (options?.method === 'POST') {
+          submitted.push(JSON.parse(String(options.body)).engine);
+          return Response.json({ success: true, data: { document: { id: 'created' } } });
+        }
+        return Response.json({ success: true, data: [] });
+      })
+    );
+    const form = render(<TemplateEditor engine={engine} nextVersion={1} publish={publish} />);
+    expect(screen.getByText(label)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Prueba' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publicar plantilla' }));
+    expect(publish).toHaveBeenCalledWith(
+      '/api/studio/libraries/template',
+      expect.objectContaining({ engine })
+    );
+    form.unmount();
+    render(<InstantiateForm entry={initialTemplates(engine)[0]!} />);
+    expect(screen.getByText(label)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Crear proyecto desde plantilla' }));
+    await waitFor(() => expect(submitted).toEqual([engine]));
   }
 );

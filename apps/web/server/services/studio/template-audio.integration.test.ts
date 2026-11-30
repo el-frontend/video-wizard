@@ -8,6 +8,8 @@ import { openStudioTestDb } from '@/test/studio-db';
 import { AssetService } from './asset-service';
 import { LibraryService } from './library-service';
 import { ProjectService } from './project-service';
+import { validateSnapshot } from '@workspace/render-contract';
+import { snapshotBuilder } from './snapshot-service';
 import { TemplateService } from './template-service';
 
 it('reopens audio slot instances with take provenance only for the original recording', async () => {
@@ -17,7 +19,8 @@ it('reopens audio slot instances with take provenance only for the original reco
     const owner = await fixture.createOwner();
     const assets = new AssetService(fixture.db, dir);
     const projects = new ProjectService(fixture.db);
-    const templates = new TemplateService(new LibraryService(fixture.db, dir), projects, assets);
+    const library = new LibraryService(fixture.db, dir);
+    const templates = new TemplateService(library, projects, assets);
     async function recording(seconds: number) {
       const filename = seconds + 's.wav',
         path = join(dir, filename);
@@ -94,7 +97,20 @@ it('reopens audio slot instances with take provenance only for the original reco
         engine: 'remotion',
         content,
       });
-      const { document } = await projects.get(owner, record.document.id);
+      const reopened = await projects.get(owner, record.document.id);
+      const { document } = reopened;
+      const diagnostics = validateSnapshot(await snapshotBuilder(assets, library)(owner, reopened));
+      expect(diagnostics.filter((item) => item.severity === 'error')).toEqual(
+        content.voz === replacement.id
+          ? [
+              expect.objectContaining({
+                code: 'source-end-range',
+                sceneId: document.scenes[0]!.id,
+                layerId: document.scenes[0]!.layers[0]!.id,
+              }),
+            ]
+          : []
+      );
       expect(document.scenes[0]!.durationMs).toBe(4000);
       return document.scenes[0]!.layers.find((layer) => layer.type === 'audio')!;
     }

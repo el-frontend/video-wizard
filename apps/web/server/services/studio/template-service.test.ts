@@ -146,6 +146,13 @@ describe('editable templates', () => {
       changed.scenes[0]!.layers.find((l) => l.type === 'captions')!.cues[0]!.words
     ).toBeUndefined();
     expect(layer.cues[0]!.words).toHaveLength(1);
+    expect(changed.scenes[0]!.layers.find((l) => l.type === 'audio')!.take?.stale).toBe(false);
+    const uploaded = scene.layers.find((l) => l.type === 'audio')!;
+    uploaded.take = { provider: 'archivo', durationMs: 4000, spokenText: '', stale: true };
+    const blank = await service.instantiate('owner', { ...input, content: { narracion: '' } });
+    expect(blank.document.scenes[0]!.layers.find((l) => l.type === 'audio')!.take).toEqual(
+      uploaded.take
+    );
   });
   it.each(['scene', 'global'] as const)(
     'drops the old take only when its %s track switches audio assets',
