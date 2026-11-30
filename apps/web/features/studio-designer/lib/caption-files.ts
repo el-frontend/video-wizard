@@ -3,6 +3,24 @@ import { decodeWebVttText, escapeWebVttText } from '@/lib/webvtt-text';
 import { checkCue } from './caption-editing';
 
 type Format = 'srt' | 'vtt';
+const webVttTag = /<\/?(?:b|i|u|ruby|rt|c|v|lang)(?=[.\t >])[^<>\r\n]*>/u;
+const legacyWebVttClosingTag = /<\/(?:b|i|u|ruby|rt|c|v|lang)>/u;
+
+function canReuseWebVttText(text: string): boolean {
+  return !text.includes('-->') && !/\r|\n[ \t]*\n/u.test(text);
+}
+
+function serializeWebVttText(cue: CaptionCue): string {
+  const source = cue.vttSourceText;
+  if (source !== undefined) {
+    if (canReuseWebVttText(source) && decodeWebVttText(source) === cue.text) return source;
+  } else if (legacyWebVttClosingTag.test(cue.text) && canReuseWebVttText(cue.text)) {
+    // Older revisions stored styled cues directly in their text field.
+    return cue.text;
+  }
+  return escapeWebVttText(cue.text);
+}
+
 function timestamp(value: string, format: Format) {
   const match = (
     format === 'srt'
@@ -39,11 +57,15 @@ export function parseCaptionFile(text: string, format: Format): CaptionCue[] {
     if (lines.some((line) => /^\S+\s+-->\s+\S+/.test(line)))
       throw new RangeError('Separa cada subtítulo con una línea en blanco.');
     const cueText = lines.join('\n');
-    const cue = {
+    const importedText = format === 'vtt' ? decodeWebVttText(cueText) : cueText;
+    const cue: CaptionCue = {
       id: crypto.randomUUID(),
       startMs: timestamp(times[1]!, format),
       endMs: timestamp(times[2]!, format),
-      text: format === 'vtt' ? decodeWebVttText(cueText) : cueText,
+      text: importedText,
+      ...(format === 'vtt' && (webVttTag.test(cueText) || webVttTag.test(importedText))
+        ? { vttSourceText: cueText }
+        : {}),
     };
     checkCue(cue);
     cues.push(cue);
@@ -67,7 +89,7 @@ export function serializeCaptionFile(cues: CaptionCue[], format: Format): string
     return [
       String(i + 1),
       formatTime(cue.startMs, format) + ' --> ' + formatTime(cue.endMs, format),
-      format === 'vtt' ? escapeWebVttText(cue.text) : cue.text,
+      format === 'vtt' ? serializeWebVttText(cue) : cue.text,
     ].join('\n');
   });
   return (format === 'vtt' ? 'WEBVTT\n\n' : '') + blocks.join('\n\n') + '\n';
