@@ -8,7 +8,15 @@ vi.mock('@/features/studio-projects/project-api', () => ({
   projectRequest: async () => [],
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  if (vi.isFakeTimers()) {
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+  }
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 function openEditor() {
   const scene = exampleProject().scenes[0]!;
@@ -73,4 +81,85 @@ it('ignores an earlier import that finishes after the newer one', async () => {
   await act(async () => earlier.resolve(srt));
   expect(onCommand).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('status').textContent).toBe('Se importaron 2 subtítulos.');
+});
+
+async function downloadCaption(format: 'SRT' | 'VTT', headline?: string) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const createObjectURL = vi.fn<(blob: Blob) => string>().mockReturnValue('blob:captions');
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = createObjectURL;
+      static revokeObjectURL = vi.fn();
+    }
+  );
+  let filename: string | undefined;
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement
+  ) {
+    filename = this.download;
+  });
+
+  const project = exampleProject();
+  const scene = project.scenes[0]!;
+  const captions = scene.layers.find((layer) => layer.type === 'captions');
+  if (!captions) throw new Error('Missing captions fixture');
+  await act(async () => {
+    render(
+      <CaptionEditor
+        scene={{ ...scene, editorial: headline === undefined ? undefined : { headline } }}
+        layer={{
+          ...captions,
+          endMs: 61_000,
+          cues: [{ id: 'cue', startMs: 59_875, endMs: 60_125, text: '¿Qué pasó?\nOtra línea.' }],
+        }}
+        engine={project.engine}
+        selectedId={null}
+        localMs={0}
+        onSeek={vi.fn()}
+        onCommand={vi.fn()}
+      />
+    );
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Exportar ' + format }));
+  const blob = createObjectURL.mock.calls[0]?.[0];
+  if (!blob) throw new Error('Missing caption download');
+  return { filename, blob };
+}
+
+it.each([
+  {
+    format: 'SRT',
+    filename: 'Edición Café.srt',
+    mime: 'application/x-subrip',
+    text: '1\n00:00:59,875 --> 00:01:00,125\n¿Qué pasó?\nOtra línea.\n',
+  },
+  {
+    format: 'VTT',
+    filename: 'Edición Café.vtt',
+    mime: 'text/vtt',
+    text: 'WEBVTT\n\n1\n00:00:59.875 --> 00:01:00.125\n¿Qué pasó?\nOtra línea.\n',
+  },
+] as const)(
+  'exports $format using the scene headline',
+  async ({ format, filename, mime, text }) => {
+    const download = await downloadCaption(format, '  Edición / Café  ');
+    expect(download.filename).toBe(filename);
+    expect(download.blob.type).toBe(mime);
+    const contents = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(download.blob);
+    });
+    expect(contents).toBe(text);
+  }
+);
+
+it.each([
+  { format: 'SRT', headline: '', filename: 'subtitulos.srt' },
+  { format: 'VTT', headline: ' / : * ? ... ', filename: 'subtitulos.vtt' },
+  { format: 'VTT', headline: undefined, filename: 'subtitulos.vtt' },
+] as const)('uses $filename for the headline $headline', async ({ format, headline, filename }) => {
+  expect((await downloadCaption(format, headline)).filename).toBe(filename);
 });

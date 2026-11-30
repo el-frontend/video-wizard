@@ -247,13 +247,17 @@ export function CaptionEditor({
   }
   function download(format: 'srt' | 'vtt') {
     try {
+      const filename = scene.editorial?.headline
+        ?.replace(/[<>:"/\\|?*\p{Cc}\s]+/gu, ' ')
+        .replace(/^[. ]+|[. ]+$/g, '')
+        .replace(/^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?= *\.|$)/i, '_$&');
       const blob = new Blob([serializeCaptionFile(cues, format)], {
         type: format === 'srt' ? 'application/x-subrip' : 'text/vtt',
       });
       const url = URL.createObjectURL(blob),
         link = document.createElement('a');
       link.href = url;
-      link.download = 'subtitulos.' + format;
+      link.download = (filename || 'subtitulos') + '.' + format;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setMessage('');
