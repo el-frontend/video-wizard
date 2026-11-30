@@ -5,6 +5,8 @@ import { checkCue } from './caption-editing';
 type Format = 'srt' | 'vtt';
 const webVttTag = /<\/?(?:b|i|u|ruby|rt|c|v|lang)(?=[.\t >])[^<>\r\n]*>/u;
 const legacyWebVttClosingTag = /<\/(?:b|i|u|ruby|rt|c|v|lang)>/u;
+const webVttInlineTimestamp = /<(?:\d{2,}:)?[0-5]\d:[0-5]\d\.\d{3}>/u;
+const webVttReference = /&(?:[a-z][a-z0-9]*|#(?:[0-9]+|x[0-9a-f]+));/iu;
 
 function canReuseWebVttText(text: string): boolean {
   return !text.includes('-->') && !/\r|\n[ \t]*\n/u.test(text);
@@ -14,7 +16,10 @@ function serializeWebVttText(cue: CaptionCue): string {
   const source = cue.vttSourceText;
   if (source !== undefined) {
     if (canReuseWebVttText(source) && decodeWebVttText(source) === cue.text) return source;
-  } else if (legacyWebVttClosingTag.test(cue.text) && canReuseWebVttText(cue.text)) {
+  } else if (
+    (legacyWebVttClosingTag.test(cue.text) || webVttInlineTimestamp.test(cue.text)) &&
+    canReuseWebVttText(cue.text)
+  ) {
     // Older revisions stored styled cues directly in their text field.
     return cue.text;
   }
@@ -63,7 +68,10 @@ export function parseCaptionFile(text: string, format: Format): CaptionCue[] {
       startMs: timestamp(times[1]!, format),
       endMs: timestamp(times[2]!, format),
       text: importedText,
-      ...(format === 'vtt' && (webVttTag.test(cueText) || webVttTag.test(importedText))
+      ...(format === 'vtt' &&
+      (webVttTag.test(cueText) ||
+        webVttInlineTimestamp.test(cueText) ||
+        webVttReference.test(cueText))
         ? { vttSourceText: cueText }
         : {}),
     };

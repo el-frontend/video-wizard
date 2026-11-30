@@ -93,3 +93,23 @@ it('does not reuse source text that can be parsed as another WebVTT block', () =
   };
   expect(serializeCaptionFile([cue], 'vtt')).toContain('\nA --&gt; B\n');
 });
+
+it('keeps inline WebVTT timestamps and escaped timestamp text distinct', () => {
+  const header = 'WEBVTT\n\n1\n00:00:00.000 --> 00:00:02.000\n';
+  const text = 'Hola <00:00:01.000>Mundo &lt;00:00:01.500&gt;';
+  const imported = parseCaptionFile(header + text + '\n', 'vtt');
+  expect(serializeCaptionFile(imported, 'vtt')).toBe(header + text + '\n');
+  expect(
+    serializeCaptionFile(
+      [{ ...imported[0]!, vttSourceText: undefined, text: 'Hola <00:00:01.000>Mundo' }],
+      'vtt'
+    )
+  ).toContain('<00:00:01.000>');
+});
+
+it('decodes common WebVTT references and preserves the imported cue payload', () => {
+  const file = 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nA&nbsp;B &lrm;&rlm; &copy;\n';
+  const [cue] = parseCaptionFile(file, 'vtt');
+  expect(cue?.text).toBe('A\u00a0B \u200e\u200f &copy;');
+  expect(serializeCaptionFile([cue!], 'vtt')).toBe(file);
+});

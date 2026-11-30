@@ -2,6 +2,9 @@ const textEscapes: Readonly<Record<string, string>> = {
   '&amp;': '&',
   '&lt;': '<',
   '&gt;': '>',
+  '&nbsp;': '\u00a0',
+  '&lrm;': '\u200e',
+  '&rlm;': '\u200f',
 };
 
 export function escapeWebVttText(text: string): string {
@@ -9,5 +12,5 @@ export function escapeWebVttText(text: string): string {
 }
 
 export function decodeWebVttText(text: string): string {
-  return text.replace(/&(?:amp|lt|gt);/g, (escape) => textEscapes[escape] ?? escape);
+  return text.replace(/&(?:amp|lt|gt|nbsp|lrm|rlm);/g, (escape) => textEscapes[escape] ?? escape);
 }
