@@ -35,6 +35,7 @@ export interface SubtitleGenerationState {
   language: string;
   selectedTemplate: CaptionTemplate;
   renderedVideoUrl: string;
+  renderJobId?: string;
   error: string;
   progress: string;
 }
@@ -307,6 +308,7 @@ export function useSubtitleGeneration(options?: UseSubtitleGenerationOptions) {
 
       updateState({
         renderedVideoUrl: videoUrl,
+        renderJobId: jobId,
         currentStep: 'complete',
         progress: 'Video rendered successfully!',
       });

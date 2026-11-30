@@ -1,5 +1,8 @@
 'use client';
 
+import NextLink from 'next/link';
+import { ImportSource } from '@/features/studio-projects/components/import-source';
+
 import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import { Button } from '@workspace/ui/components/button';
 import { Card } from '@workspace/ui/components/card';
@@ -51,10 +54,12 @@ export function SubtitleGeneratorContainer({ ownerId }: { ownerId: string }) {
     currentStep,
     sourceAssetId,
     sourceDurationMs,
+    transcriptionJobId,
     subtitles,
     language,
     selectedTemplate,
     renderedVideoUrl,
+    renderJobId,
     error,
     progress,
     setFile,
@@ -310,7 +315,20 @@ export function SubtitleGeneratorContainer({ ownerId }: { ownerId: string }) {
                   </div>
                 )}
 
-                <div className="flex gap-4">
+                <div className="flex flex-wrap gap-3">
+                  <Button variant="secondary" onClick={() => downloadSrt(subtitlesSeconds)}>
+                    Descargar SRT
+                  </Button>
+                  <Button variant="secondary" onClick={() => downloadVtt(subtitlesSeconds)}>
+                    Descargar VTT
+                  </Button>
+                  {transcriptionJobId && (
+                    <Button variant="secondary" asChild>
+                      <NextLink href={'/editor/' + encodeURIComponent(transcriptionJobId)}>
+                        Abrir subtítulos originales en el editor
+                      </NextLink>
+                    </Button>
+                  )}
                   <Button
                     onClick={() => renderVideo(brandKit ?? undefined)}
                     disabled={!canRender}
@@ -357,6 +375,9 @@ export function SubtitleGeneratorContainer({ ownerId }: { ownerId: string }) {
                     </Button>
                   </div>
 
+                  {renderJobId && (
+                    <ImportSource owner={ownerId} kind="legacy-job" sources={[renderJobId]} />
+                  )}
                   {subtitles.length > 0 && (
                     <div className="flex gap-3">
                       <Button

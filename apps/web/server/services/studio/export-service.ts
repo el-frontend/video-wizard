@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { snapshotDigest } from '@workspace/render-contract/export';
 import {
@@ -199,6 +199,11 @@ export class ExportService {
       .where(and(owned(owner), projectMatch(id)))
       .orderBy(desc(jobs.createdAt))
       .limit(100);
+    return rows.map(project);
+  }
+  async forActivity(owner: string, ids: string[]) {
+    if (!ids.length) return [];
+    const rows = await query(db).where(and(owned(owner), inArray(jobs.id, ids)));
     return rows.map(project);
   }
   async get(owner: string, id: string): Promise<ExportJob> {

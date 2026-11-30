@@ -232,6 +232,9 @@ export class TemplateService {
     if (issue) invalid(issue.message);
     return doc;
   }
+  async preview(owner: string, template: EntryOf<'template'>) {
+    return this.materialize(owner, template);
+  }
   async compatible(owner: string, template: EntryOf<'template'>) {
     try {
       await this.materialize(owner, template);

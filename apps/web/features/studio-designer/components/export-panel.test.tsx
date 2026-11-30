@@ -86,3 +86,46 @@ it('recovers a running export after a 503 and stops polling on completion or clo
     vi.useRealTimers();
   }
 });
+
+it('exports the revision returned by save and export', async () => {
+  const prepare = vi.fn().mockResolvedValue({ revision: 'newly-saved' });
+  const request = vi
+    .mocked(projectRequest)
+    .mockReset()
+    .mockImplementation(async (_url, options) =>
+      options?.method === 'POST'
+        ? {
+            id: 'new-job',
+            revision: 'newly-saved',
+            engine: 'remotion',
+            status: 'queued',
+            artifacts: [],
+          }
+        : []
+    );
+  const { container } = render(
+    <ExportPanel
+      projectId="project"
+      revision="old-revision"
+      disabled={false}
+      prepare={prepare}
+      dirty
+    />
+  );
+  const panel = container.querySelector('details')!;
+  await act(async () => {
+    panel.open = true;
+    fireEvent(panel, new Event('toggle'));
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar y exportar' }));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith(
+      '/api/studio/projects/project/exports',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"baseRevision":"newly-saved"'),
+      })
+    )
+  );
+  expect(prepare).toHaveBeenCalledOnce();
+});

@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { LibraryPreview } from '@/features/studio-libraries/components/library-preview';
 import { ShortAssistant } from './short-assistant';
 import { Trash2 } from 'lucide-react';
 import type { EngineId } from '@workspace/video-project';
@@ -9,6 +10,7 @@ import {
   getDimensions,
   type AspectRatio,
 } from '@/features/video/lib/aspect-ratios';
+import { readRangeSettings, writeDraft, type ShortsHandoff } from '../lib/batch-draft';
 import { fitsShort } from '../lib/template';
 import type { useShorts } from '../hooks/use-shorts';
 type RangeRow = { id: string; start: string; end: string };
@@ -22,6 +24,8 @@ export function RangeEditor({
   position,
   create,
   busy,
+  storageKey,
+  suggestions,
 }: {
   sourceId?: string;
   captions?: import('@workspace/video-project').CaptionCue[];
@@ -29,12 +33,30 @@ export function RangeEditor({
   position: () => number;
   create: ReturnType<typeof useShorts>['create'];
   busy: boolean;
+  storageKey?: string;
+  suggestions?: ShortsHandoff['ranges'];
 }) {
-  const [rows, setRows] = useState<RangeRow[]>(() => [row(0, duration)]);
-  const [engine, setEngine] = useState<EngineId>('remotion'),
-    [ratio, setRatio] = useState<AspectRatio>('9:16');
-  const [fit, setFit] = useState<'cover' | 'contain'>('cover'),
-    [template, setTemplate] = useState('');
+  const [saved] = useState(() =>
+    storageKey && !suggestions && typeof window !== 'undefined'
+      ? readRangeSettings(storageKey)
+      : undefined
+  );
+  const [rows, setRows] = useState<RangeRow[]>(() =>
+    suggestions
+      ? suggestions.map((range) => ({ ...range, id: crypto.randomUUID() }))
+      : (saved?.rows ?? [row(0, duration)])
+  );
+  const [engine, setEngine] = useState<EngineId>(saved?.engine ?? 'remotion'),
+    [ratio, setRatio] = useState<AspectRatio>(saved?.ratio ?? '9:16');
+  const [fit, setFit] = useState<'cover' | 'contain'>(saved?.fit ?? 'cover'),
+    [template, setTemplate] = useState(saved?.template ?? '');
+  const [storageFailed, setStorageFailed] = useState(false);
+  useEffect(() => {
+    if (!storageKey) return;
+    const failed = !writeDraft(localStorage, storageKey, { rows, engine, ratio, fit, template });
+    const feedback = window.setTimeout(() => setStorageFailed(failed), 0);
+    return () => window.clearTimeout(feedback);
+  }, [storageKey, rows, engine, ratio, fit, template]);
   const canvas = { ...getDimensions(ratio), fps: 30 },
     library = useLibrary('template', engine);
   const available = library.entries.filter(
@@ -71,6 +93,9 @@ export function RangeEditor({
       }}
     >
       <h2>Fragmentos</h2>
+      {storageFailed && (
+        <p role="status">No se pudieron guardar los fragmentos en este navegador.</p>
+      )}
       {sourceId && (
         <ShortAssistant
           source={{ id: sourceId, durationMs: duration, captions }}
@@ -188,6 +213,9 @@ export function RangeEditor({
               ))}
             </select>
           </label>
+          {selected?.kind === 'template' && (
+            <LibraryPreview key={keyOf(selected)} entry={selected} />
+          )}
           {library.error && <p role="alert">{library.error}</p>}
         </fieldset>
         <button className="studio-primary" type="submit">

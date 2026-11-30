@@ -6,6 +6,7 @@ import { VideoContainer } from '@/features/video/containers/video-container';
  *
  * Server component that renders the video processing feature
  */
-export default workspacePage('/video-wizard', (user) => {
-  return <VideoContainer ownerId={user.id} />;
+export default workspacePage('/video-wizard', async (user, { searchParams }) => {
+  const { review } = await searchParams;
+  return <VideoContainer ownerId={user.id} reviewOnly={review === 'shorts'} />;
 });

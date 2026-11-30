@@ -1,4 +1,5 @@
 'use client';
+import { LibraryPreview } from '@/features/studio-libraries/components/library-preview';
 import { useSessionRecovery } from '@/features/auth/lib/use-session-recovery';
 import { useEffect, useId, useState } from 'react';
 import {
@@ -145,6 +146,9 @@ export function AppearancePicker({
   const selectedVisual = visuals.find(
     (e) => keyOf(e) === (visual || (current ? keyOf(current) : ''))
   );
+  const selectedTemplate = templates.entries.find(
+    (e) => e.kind === 'template' && scene?.templateRef && keyOf(e) === keyOf(scene.templateRef)
+  );
   const selectedPreset = components.entries
     .filter((e) => e.kind === 'component' && e.manifest.builtin)
     .find((e) => keyOf(e) === preset);
@@ -241,6 +245,9 @@ export function AppearancePicker({
               })
             }
           />
+          {selectedTemplate?.kind === 'template' && (
+            <LibraryPreview key={keyOf(selectedTemplate)} entry={selectedTemplate} />
+          )}
           {visuals.length > 0 && (
             <>
               <label>
@@ -257,6 +264,9 @@ export function AppearancePicker({
                   ))}
                 </select>
               </label>
+              {selectedVisual && (
+                <LibraryPreview key={keyOf(selectedVisual)} entry={selectedVisual} />
+              )}
               <button
                 type="button"
                 className="edit-button"
@@ -315,6 +325,9 @@ export function AppearancePicker({
                 ))}
             </select>
           </label>
+          {selectedPreset?.kind === 'component' && (
+            <LibraryPreview key={keyOf(selectedPreset)} entry={selectedPreset} />
+          )}
           <button
             type="button"
             className="edit-button"

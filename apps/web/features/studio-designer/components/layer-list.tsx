@@ -1,4 +1,5 @@
 'use client';
+import { AssetPreview } from '@/features/studio-libraries/components/asset-preview';
 import { SelectField } from './select-field';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Layers } from 'lucide-react';
@@ -35,6 +36,8 @@ export function LayerList({ scene, canvas, assets, selectedId, onSelect, onComma
   const index = ordered.findIndex((layer) => layer.id === selectedId);
   const [status, setStatus] = useState(''),
     [busy, setBusy] = useState(false);
+  const [assetId, setAssetId] = useState('');
+  const selectedAsset = assets.find((asset) => asset.id === assetId);
   const addButton = useRef<HTMLButtonElement>(null);
   const upload = useRef<AbortController | null>(null);
   const latest = useRef({ scene, canvas, onCommand });
@@ -172,30 +175,44 @@ export function LayerList({ scene, canvas, assets, selectedId, onSelect, onComma
           />
         </label>
         {assets.length > 0 && (
-          <SelectField
-            label="Usar recurso del proyecto"
-            value=""
-            onChange={(e) => {
-              const asset = assets.find((a) => a.id === e.target.value);
-              if (asset) {
-                try {
-                  add(mediaLayer(scene, canvas, asset));
-                  setStatus('Recurso añadido.');
-                } catch (cause) {
-                  setStatus(cause instanceof Error ? cause.message : 'No se pudo añadir la capa.');
-                }
-              }
-            }}
-          >
-            <option value="">Seleccionar recurso…</option>
-            {assets
-              .filter((asset) => /^(audio|video|image)\//.test(asset.mediaType))
-              .map((asset) => (
-                <option key={asset.id} value={asset.id}>
-                  {asset.name}
-                </option>
-              ))}
-          </SelectField>
+          <div className="space-y-2">
+            <SelectField
+              label="Usar recurso del proyecto"
+              value={selectedAsset?.id ?? ''}
+              onChange={(event) => setAssetId(event.target.value)}
+            >
+              <option value="">Seleccionar recurso…</option>
+              {assets
+                .filter((asset) => /^(audio|video|image)\//.test(asset.mediaType))
+                .map((asset) => (
+                  <option key={asset.id} value={asset.id}>
+                    {asset.name}
+                  </option>
+                ))}
+            </SelectField>
+            {selectedAsset && (
+              <>
+                <AssetPreview key={selectedAsset.id} asset={selectedAsset} />
+                <button
+                  type="button"
+                  className="edit-button"
+                  onClick={() => {
+                    try {
+                      add(mediaLayer(scene, canvas, selectedAsset));
+                      setAssetId('');
+                      setStatus('Recurso añadido.');
+                    } catch (cause) {
+                      setStatus(
+                        cause instanceof Error ? cause.message : 'No se pudo añadir la capa.'
+                      );
+                    }
+                  }}
+                >
+                  Añadir recurso
+                </button>
+              </>
+            )}
+          </div>
         )}
         <small role="status">{status}</small>
       </details>

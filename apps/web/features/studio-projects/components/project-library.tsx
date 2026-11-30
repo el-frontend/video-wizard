@@ -9,7 +9,7 @@ import { useProjects } from '../hooks/use-projects';
 
 import { engineName } from '../project-labels';
 
-function ProjectRow({ item }: { item: ProjectSummary }) {
+export function ProjectRow({ item }: { item: ProjectSummary }) {
   const href = '/designer/' + encodeURIComponent(item.id);
   return (
     <li>
@@ -54,13 +54,13 @@ function CreateProjectForm({
   busy: boolean;
 }) {
   const [title, setTitle] = useState('');
-  const [engine, setEngine] = useState<EngineId | null>(null);
+  const [engine, setEngine] = useState<EngineId>('remotion');
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (engine && title.trim()) void onCreate(title.trim(), engine);
   }
   return (
-    <form className="studio-create" onSubmit={submit}>
+    <form id="new-project" className="studio-create" onSubmit={submit}>
       <h2>Nuevo proyecto</h2>
       <label htmlFor="project-title">Título</label>
       <input
@@ -72,22 +72,24 @@ function CreateProjectForm({
         value={title}
         onChange={(event) => setTitle(event.target.value)}
       />
-      <fieldset>
-        <legend>Motor de composición</legend>
-        {(['remotion', 'hyperframes'] as const).map((value) => (
-          <label key={value} className="engine-choice">
-            <input
-              type="radio"
-              name="engine"
-              value={value}
-              required
-              checked={engine === value}
-              onChange={() => setEngine(value)}
-            />
-            <span>{engineName[value]}</span>
-          </label>
-        ))}
-      </fieldset>
+      <details>
+        <summary>Motor de composición · {engineName[engine]}</summary>
+        <fieldset aria-label="Motor de composición">
+          {(['remotion', 'hyperframes'] as const).map((value) => (
+            <label key={value} className="engine-choice">
+              <input
+                type="radio"
+                name="engine"
+                value={value}
+                required
+                checked={engine === value}
+                onChange={() => setEngine(value)}
+              />
+              <span>{engineName[value]}</span>
+            </label>
+          ))}
+        </fieldset>
+      </details>
       <button className="studio-primary" type="submit" disabled={busy}>
         <Plus size={16} />
         Crear proyecto
@@ -98,6 +100,10 @@ function CreateProjectForm({
 
 export function ProjectLibrary({ initial, ownerId }: { initial: ProjectPage; ownerId: string }) {
   const { page, busy, loadingPage, error, create, more } = useProjects(initial, ownerId);
+  const [search, setSearch] = useState('');
+  const items = page.items.filter(({ title }) =>
+    title.toLocaleLowerCase('es').includes(search.trim().toLocaleLowerCase('es'))
+  );
   return (
     <section lang="es" className="studio-workspace">
       <header className="studio-heading">
@@ -109,14 +115,29 @@ export function ProjectLibrary({ initial, ownerId }: { initial: ProjectPage; own
             <FolderOpen size={20} />
             <h2 id="saved-title">Mis proyectos</h2>
           </header>
-          {page.items.length ? (
+          {page.items.length > 0 && (
+            <label className="my-3 grid gap-1 text-sm">
+              Buscar en los proyectos cargados
+              <input
+                value={search}
+                type="search"
+                onChange={(event) => setSearch(event.target.value)}
+                className="rounded-md border border-border bg-background px-3 py-2"
+              />
+            </label>
+          )}
+          {items.length ? (
             <ul className="project-list">
-              {page.items.map((item) => (
+              {items.map((item) => (
                 <ProjectRow key={item.id} item={item} />
               ))}
             </ul>
           ) : (
-            <p className="studio-empty-library">Aún no tienes proyectos guardados.</p>
+            <p className="studio-empty-library">
+              {page.items.length
+                ? 'No hay proyectos que coincidan.'
+                : 'Aún no tienes proyectos guardados.'}
+            </p>
           )}
           {page.nextCursor && (
             <button

@@ -1,203 +1,121 @@
 'use client';
 
-import {
-  CircleUserRound,
-  Film,
-  Scissors,
-  Layers3,
-  LayoutTemplate,
-  LogOut,
-  Palette,
-  Stamp,
-  FolderOpen,
-  PanelsTopLeft,
-  HelpCircle,
-  History,
-  LayoutDashboard,
-  Settings,
-  Sparkles,
-  Subtitles,
-  Video,
-} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useRef } from 'react';
+import { FolderOpen, History, Home, LayoutTemplate, LogOut, Menu, Video, X } from 'lucide-react';
 
-interface NavItem {
-  title: string;
-  href: string;
-  icon: React.ComponentType<{ className?: string }>;
-}
+const destinations = [
+  { title: 'Inicio', href: '/', icon: Home },
+  { title: 'Proyectos', href: '/projects', icon: FolderOpen },
+  { title: 'Biblioteca', href: '/library', icon: LayoutTemplate },
+  { title: 'Actividad', href: '/jobs', icon: History },
+] as const;
 
-const navItems: NavItem[] = [
-  {
-    title: 'Dashboard',
-    href: '/',
-    icon: LayoutDashboard,
-  },
-  {
-    title: 'Proyectos',
-    href: '/projects',
-    icon: PanelsTopLeft,
-  },
-  { title: 'Shorts', href: '/shorts', icon: Scissors },
-  { title: 'Plantillas', href: '/templates', icon: LayoutTemplate },
-  { title: 'Estilos', href: '/styles', icon: Palette },
-  { title: 'Marcas', href: '/brands', icon: Stamp },
-  { title: 'Componentes', href: '/components', icon: Layers3 },
-  { title: 'Recursos', href: '/assets', icon: FolderOpen },
-  {
-    title: 'Video Wizard',
-    href: '/video-wizard',
-    icon: Video,
-  },
-  {
-    title: 'Subtitle Generator',
-    href: '/subtitle-generator',
-    icon: Subtitles,
-  },
-  {
-    title: 'Content Intelligence',
-    href: '/content-intelligence',
-    icon: Sparkles,
-  },
-  {
-    title: 'Remotion Studio',
-    href: '/remotion',
-    icon: Film,
-  },
-  {
-    title: 'Job History',
-    href: '/jobs',
-    icon: History,
-  },
-];
+const libraryRoutes = ['/assets', '/templates', '/components', '/styles', '/brands'];
 
-const bottomNavItems: NavItem[] = [
-  {
-    title: 'Settings',
-    href: '/settings',
-    icon: Settings,
-  },
-  {
-    title: 'Help',
-    href: '/help',
-    icon: HelpCircle,
-  },
-];
-
-/**
- * Application Sidebar Component
- * Professional dark theme navigation with icons
- */
 export function AppSidebar({
   userLabel,
   onSignOut,
   busy,
-  error,
 }: {
   userLabel: string;
   onSignOut: () => void;
   busy: boolean;
-  error: string;
 }) {
   const pathname = usePathname();
-
-  const isActive = (href: string) => {
-    if (href === '/projects' && pathname.startsWith('/designer/')) return true;
-    if (href === '/') {
-      return pathname === '/';
-    }
-    return pathname.startsWith(href);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const close = () => {
+    if (drawer.current?.open) drawer.current.close();
   };
-
-  return (
-    <aside className="fixed left-0 top-0 z-40 h-screen w-64 border-r border-border bg-card">
-      <div className="flex h-full flex-col">
-        {/* Logo/Brand */}
-        <div className="flex h-16 items-center border-b border-border px-6">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
-              <Video className="h-5 w-5 text-primary-foreground" />
-            </div>
-            <span className="text-lg font-semibold text-foreground">Video Wizard</span>
-          </div>
-        </div>
-
-        {/* Main Navigation */}
-        <nav className="flex-1 overflow-y-auto space-y-1 p-4">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = isActive(item.href);
-
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? 'page' : undefined}
-                title={item.title}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors
-                  ${
-                    active
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
-                  }`}
-              >
-                <Icon className="h-5 w-5" />
-                <span>{item.title}</span>
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Bottom Navigation */}
-        <div className="border-t border-border p-4 space-y-1">
-          <p
-            className="studio-account-control flex min-w-0 items-center gap-3 px-3 py-2 text-sm"
-            title={userLabel}
-          >
-            <CircleUserRound aria-hidden="true" className="h-5 w-5 shrink-0" />
-            <span className="truncate">{userLabel}</span>
-          </p>
-          <button
-            type="button"
-            className="studio-account-control flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-sm hover:bg-accent"
-            aria-label="Cerrar sesión"
-            title="Cerrar sesión"
-            onClick={onSignOut}
-            disabled={busy}
-          >
-            <LogOut aria-hidden="true" className="h-5 w-5 shrink-0" />
-            <span>Cerrar sesión</span>
-          </button>
-          {error && (
-            <p role="alert" className="text-sm">
-              {error}
-            </p>
-          )}
-          {bottomNavItems.map((item) => {
-            const Icon = item.icon;
-            const active = isActive(item.href);
-
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? 'page' : undefined}
-                title={item.title}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors
-                  ${
-                    active
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
-                  }`}
-              >
-                <Icon className="h-5 w-5" />
-                <span>{item.title}</span>
-              </Link>
-            );
-          })}
-        </div>
+  const items = (
+    <>
+      <nav aria-label="Espacio de trabajo" className="flex-1 space-y-1 p-3">
+        {destinations.map(({ title, href, icon: Icon }) => {
+          const active =
+            pathname === href ||
+            (href === '/projects' && pathname.startsWith('/designer/')) ||
+            (href === '/library' && libraryRoutes.includes(pathname));
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? 'page' : undefined}
+              onClick={close}
+              className={
+                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ' +
+                (active
+                  ? 'bg-accent text-accent-foreground'
+                  : 'text-muted-foreground hover:bg-accent')
+              }
+            >
+              <Icon aria-hidden="true" size={18} />
+              {title}
+            </Link>
+          );
+        })}
+      </nav>
+      <div className="space-y-2 border-t border-border p-4">
+        <p className="truncate text-sm text-muted-foreground" title={userLabel}>
+          {userLabel}
+        </p>
+        <button
+          type="button"
+          className="edit-button"
+          onClick={() => {
+            close();
+            onSignOut();
+          }}
+          disabled={busy}
+        >
+          <LogOut aria-hidden="true" size={16} /> Cerrar sesión
+        </button>
       </div>
-    </aside>
+    </>
+  );
+  return (
+    <>
+      <aside className="hidden w-56 shrink-0 flex-col overflow-y-auto border-r border-border bg-card md:flex">
+        <Link href="/" className="flex items-center gap-2 border-b border-border p-5 font-semibold">
+          <Video aria-hidden="true" size={18} /> Video Wizard
+        </Link>
+        {items}
+      </aside>
+      <div className="flex shrink-0 items-center gap-3 border-b border-border bg-card px-4 py-2 md:hidden">
+        <button
+          type="button"
+          className="edit-button"
+          onClick={() => drawer.current?.showModal()}
+          aria-label="Abrir navegación"
+        >
+          <Menu aria-hidden="true" size={20} />
+        </button>
+        <Link href="/" className="font-semibold">
+          Video Wizard
+        </Link>
+      </div>
+      <dialog
+        ref={drawer}
+        aria-label="Navegación"
+        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-64 max-w-[85vw] border-r border-border bg-card text-card-foreground backdrop:bg-black/60 md:hidden"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) close();
+        }}
+      >
+        <div className="flex min-h-full flex-col">
+          <div className="flex justify-end border-b border-border p-3">
+            <button
+              type="button"
+              className="edit-button"
+              onClick={close}
+              aria-label="Cerrar navegación"
+            >
+              <X aria-hidden="true" size={20} />
+            </button>
+          </div>
+          {items}
+        </div>
+      </dialog>
+    </>
   );
 }

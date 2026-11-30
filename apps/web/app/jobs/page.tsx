@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { ExportService } from '@/server/services/studio/export-service';
 import { publicJob } from '@/server/services/owned-media-service';
 import { History } from 'lucide-react';
 
@@ -14,17 +16,26 @@ import {
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Job History · Video Wizard',
+  title: 'Actividad · Video Wizard',
 };
 
 const TYPE_LABELS: Record<JobType, string> = {
-  transcription: 'Transcription',
-  render: 'Render',
+  transcription: 'Transcripción',
+  render: 'Video',
   clip_creation: 'Clip',
-  analysis: 'Analysis',
+  analysis: 'Análisis',
   studio_export: 'Exportación de Studio',
 };
 
+const STATUS_LABELS: Record<JobStatus, string> = {
+  pending: 'Pendiente',
+  queued: 'En cola',
+  processing: 'En curso',
+  completed: 'Completado',
+  failed: 'Fallido',
+  cancelled: 'Cancelado',
+  cancelling: 'Cancelando',
+};
 const STATUS_VARIANTS: Record<JobStatus, 'default' | 'secondary' | 'destructive' | 'outline'> = {
   pending: 'outline',
   queued: 'outline',
@@ -44,6 +55,12 @@ export default workspacePage('/jobs', async (user, { searchParams }) => {
     limit: 100,
   });
 
+  const studioJobs = await new ExportService().forActivity(
+    user.id,
+    items.filter((job) => job.type === 'studio_export').map((job) => job.id)
+  );
+  const byId = new Map(studioJobs.map((job) => [job.id, job]));
+  const rows = items.map((job) => ({ job: publicJob(job), studio: byId.get(job.id) ?? null }));
   return (
     <div className="container mx-auto max-w-6xl px-4 py-8">
       <header className="mb-8 flex items-center gap-3">
@@ -51,18 +68,52 @@ export default workspacePage('/jobs', async (user, { searchParams }) => {
           <History className="text-primary h-5 w-5" />
         </div>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Job History</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Actividad</h1>
           <p className="text-muted-foreground text-sm">
-            Every transcription, analysis, render and clip you have run.
+            Consulta el progreso y descarga tus videos terminados.
           </p>
         </div>
       </header>
 
+      <form action="/jobs" className="mb-4 flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm">
+          Tipo
+          <select name="type" defaultValue={isJobType(type) ? type : ''} className="edit-button">
+            <option value="">Todos</option>
+            {Object.entries(TYPE_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">
+          Estado
+          <select
+            name="status"
+            defaultValue={isJobStatus(status) ? status : ''}
+            className="edit-button"
+          >
+            <option value="">Todos</option>
+            {Object.entries(STATUS_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className="edit-button" type="submit">
+          Filtrar
+        </button>
+        {(type || status) && (
+          <Link className="edit-button" href="/jobs">
+            Limpiar filtros
+          </Link>
+        )}
+      </form>
       {items.length === 0 ? (
         <Card className="p-12 text-center">
-          <p className="text-muted-foreground text-sm">
-            No jobs yet. Start a transcription, analysis or render and it will show up here.
-          </p>
+          <p className="text-muted-foreground text-sm">No hay trabajos que mostrar.</p>
         </Card>
       ) : (
         <Card className="overflow-hidden p-0">
@@ -70,17 +121,17 @@ export default workspacePage('/jobs', async (user, { searchParams }) => {
             <table className="w-full text-sm">
               <thead className="bg-muted/50 text-muted-foreground">
                 <tr className="border-b">
-                  <th className="px-4 py-3 text-left font-medium">Type</th>
-                  <th className="px-4 py-3 text-left font-medium">Status</th>
-                  <th className="px-4 py-3 text-left font-medium">Created</th>
-                  <th className="px-4 py-3 text-left font-medium">Duration</th>
-                  <th className="px-4 py-3 text-left font-medium">Progress</th>
-                  <th className="px-4 py-3 text-left font-medium">Details</th>
+                  <th className="px-4 py-3 text-left font-medium">Tipo</th>
+                  <th className="px-4 py-3 text-left font-medium">Estado</th>
+                  <th className="px-4 py-3 text-left font-medium">Fecha</th>
+                  <th className="px-4 py-3 text-left font-medium">Duración</th>
+                  <th className="px-4 py-3 text-left font-medium">Progreso</th>
+                  <th className="px-4 py-3 text-left font-medium">Detalles</th>
                 </tr>
               </thead>
               <tbody>
-                {items.map(publicJob).map((job) => (
-                  <JobRow key={job.id} job={job} />
+                {rows.map(({ job, studio }) => (
+                  <JobRow key={job.id} job={job} studio={studio} />
                 ))}
               </tbody>
             </table>
@@ -91,14 +142,32 @@ export default workspacePage('/jobs', async (user, { searchParams }) => {
   );
 });
 
-function JobRow({ job }: { job: ReturnType<typeof publicJob> }) {
+function JobRow({
+  job,
+  studio,
+}: {
+  job: ReturnType<typeof publicJob>;
+  studio: Awaited<ReturnType<ExportService['get']>> | null;
+}) {
+  const result = job.resultData;
+  const media =
+    result && typeof result === 'object'
+      ? 'videoUrl' in result
+        ? result.videoUrl
+        : 'output_url' in result
+          ? result.output_url
+          : null
+      : null;
+  const output =
+    studio?.artifacts.find((file) => file.name === 'video.mp4')?.url ??
+    (typeof media === 'string' && media.startsWith('/api/studio/assets/') ? media : null);
   return (
     <tr className="border-b last:border-b-0">
       <td className="px-4 py-3">
         <span className="font-medium">{TYPE_LABELS[job.type]}</span>
       </td>
       <td className="px-4 py-3">
-        <Badge variant={STATUS_VARIANTS[job.status]}>{job.status}</Badge>
+        <Badge variant={STATUS_VARIANTS[job.status]}>{STATUS_LABELS[job.status]}</Badge>
       </td>
       <td className="text-muted-foreground px-4 py-3">{formatDateTime(job.createdAt)}</td>
       <td className="text-muted-foreground px-4 py-3">
@@ -108,6 +177,21 @@ function JobRow({ job }: { job: ReturnType<typeof publicJob> }) {
         <ProgressCell progress={job.progress} status={job.status} />
       </td>
       <td className="text-muted-foreground max-w-md px-4 py-3">
+        <div className="mb-1 flex flex-wrap gap-2">
+          {studio && (
+            <Link
+              className="edit-button"
+              href={'/designer/' + encodeURIComponent(studio.projectId)}
+            >
+              {job.status === 'failed' ? 'Revisar proyecto' : 'Abrir proyecto'}
+            </Link>
+          )}
+          {output && (
+            <a href={output} download className="edit-button">
+              Descargar video
+            </a>
+          )}
+        </div>
         {job.errorMessage ? (
           <span className="text-destructive line-clamp-2 text-xs">{job.errorMessage}</span>
         ) : (

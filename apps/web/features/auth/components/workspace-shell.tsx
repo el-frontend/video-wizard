@@ -132,15 +132,19 @@ export function WorkspaceShell({
   return (
     <>
       <div hidden={locked} inert={locked || busy}>
-        <div className="flex h-screen overflow-hidden">
+        <div className="flex h-dvh flex-col overflow-hidden md:flex-row">
           <AppSidebar
             userLabel={user.name || user.email || 'Mi cuenta'}
             onSignOut={signOut}
             busy={busy}
-            error={error}
           />
-          <main className="flex-1 overflow-y-auto ml-64">
-            <div className="container mx-auto p-6">{children}</div>
+          <main className="min-w-0 flex-1 overflow-y-auto">
+            {error && (
+              <p role="alert" className="studio-warning m-4">
+                {error}
+              </p>
+            )}
+            <div className="container mx-auto p-4 md:p-6">{children}</div>
           </main>
         </div>
       </div>

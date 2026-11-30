@@ -1,119 +1,68 @@
-import { workspacePage } from '@/server/auth/page-policy';
 import Link from 'next/link';
-import { Video, Sparkles, Film, ArrowRight, Subtitles } from 'lucide-react';
+import { workspacePage } from '@/server/auth/page-policy';
+import { db } from '@/server/db';
+import { ProjectService } from '@/server/services/studio/project-service';
+import { WorkspaceDrafts } from '@/features/studio-projects/components/workspace-drafts';
+import { ProjectRow } from '@/features/studio-projects/components/project-library';
 
-/**
- * Dashboard Home Page
- * Welcome screen with quick access to main features
- */
-export default workspacePage('/', () => {
+const actions = [
+  ['Crear shorts', '/shorts', 'Selecciona fragmentos de un video.'],
+  [
+    'Añadir subtítulos',
+    '/subtitle-generator',
+    'Edita subtítulos y descarga un archivo o un video.',
+  ],
+  ['Usar una plantilla', '/templates', 'Empieza con una composición lista para editar.'],
+  ['Proyecto en blanco', '/projects#new-project', 'Crea un video desde cero.'],
+  ['Analizar un video', '/video-wizard', 'Encuentra momentos destacados con IA.'],
+  ['Analizar una transcripción', '/content-intelligence', 'Encuentra ideas en un texto.'],
+] as const;
+
+export default workspacePage('/', async (user) => {
+  const projects = await new ProjectService(db).list(user.id);
+  const availableActions = actions.filter(
+    ([, href]) =>
+      process.env.OPENAI_API_KEY || !['/video-wizard', '/content-intelligence'].includes(href)
+  );
   return (
-    <div className="space-y-8">
-      {/* Hero Section */}
-      <div className="space-y-4">
-        <h1 className="text-4xl font-bold tracking-tight text-foreground">
-          Welcome to Video Wizard
-        </h1>
-        <p className="text-lg text-muted-foreground max-w-2xl">
-          Transform your videos into viral content with AI-powered analysis and editing tools.
-        </p>
-      </div>
-
-      {/* Feature Cards */}
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-        {/* Video Wizard Card */}
-        <Link href="/video-wizard" className="group">
-          <div className="rounded-lg border border-border bg-card p-6 transition-all hover:border-primary/50 hover:shadow-lg">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10">
-                <Video className="h-6 w-6 text-primary" />
-              </div>
-              <h2 className="text-xl font-semibold text-foreground">Video Wizard</h2>
-            </div>
-            <p className="text-sm text-muted-foreground mb-4">
-              Upload videos, extract subtitles, and generate viral clips with AI analysis.
-            </p>
-            <div className="flex items-center text-sm font-medium text-primary group-hover:gap-2 transition-all">
-              <span>Get started</span>
-              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-            </div>
+    <section className="studio-workspace space-y-8">
+      <h1 className="text-3xl font-semibold">Inicio</h1>
+      {projects.items.length > 0 && (
+        <section aria-labelledby="continue-title">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 id="continue-title" className="text-xl font-semibold">
+              Continuar editando
+            </h2>
+            <Link className="edit-button" href="/projects">
+              Ver proyectos
+            </Link>
           </div>
-        </Link>
-
-        {/* Content Intelligence Card */}
-        <Link href="/content-intelligence" className="group">
-          <div className="rounded-lg border border-border bg-card p-6 transition-all hover:border-primary/50 hover:shadow-lg">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10">
-                <Sparkles className="h-6 w-6 text-primary" />
-              </div>
-              <h2 className="text-xl font-semibold text-foreground">Content Intelligence</h2>
-            </div>
-            <p className="text-sm text-muted-foreground mb-4">
-              AI-powered content analysis, viral score prediction, and engagement insights.
-            </p>
-            <div className="flex items-center text-sm font-medium text-primary group-hover:gap-2 transition-all">
-              <span>Explore</span>
-              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-            </div>
-          </div>
-        </Link>
-
-        {/* Subtitle Generator Card */}
-        <Link href="/subtitle-generator" className="group">
-          <div className="rounded-lg border border-border bg-card p-6 transition-all hover:border-primary/50 hover:shadow-lg">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10">
-                <Subtitles className="h-6 w-6 text-primary" />
-              </div>
-              <h2 className="text-xl font-semibold text-foreground">Subtitle Generator</h2>
-            </div>
-            <p className="text-sm text-muted-foreground mb-4">
-              Generate and render beautiful subtitles with AI transcription and customizable
-              templates.
-            </p>
-            <div className="flex items-center text-sm font-medium text-primary group-hover:gap-2 transition-all">
-              <span>Create subtitles</span>
-              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-            </div>
-          </div>
-        </Link>
-
-        {/* Remotion Studio Card */}
-        <Link href="/remotion" className="group">
-          <div className="rounded-lg border border-border bg-card p-6 transition-all hover:border-primary/50 hover:shadow-lg">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10">
-                <Film className="h-6 w-6 text-primary" />
-              </div>
-              <h2 className="text-xl font-semibold text-foreground">Remotion Studio</h2>
-            </div>
-            <p className="text-sm text-muted-foreground mb-4">
-              Advanced video composition engine for programmatic video generation.
-            </p>
-            <div className="flex items-center text-sm font-medium text-primary group-hover:gap-2 transition-all">
-              <span>Launch studio</span>
-              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-            </div>
-          </div>
-        </Link>
-      </div>
-
-      {/* Quick Stats */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <div className="rounded-lg border border-border bg-card p-4">
-          <div className="text-2xl font-bold text-foreground">0</div>
-          <div className="text-sm text-muted-foreground">Videos Processed</div>
-        </div>
-        <div className="rounded-lg border border-border bg-card p-4">
-          <div className="text-2xl font-bold text-foreground">0</div>
-          <div className="text-sm text-muted-foreground">Clips Generated</div>
-        </div>
-        <div className="rounded-lg border border-border bg-card p-4">
-          <div className="text-2xl font-bold text-foreground">0</div>
-          <div className="text-sm text-muted-foreground">Hours Saved</div>
-        </div>
-      </div>
-    </div>
+          <ul className="project-list">
+            {projects.items.slice(0, 5).map((item) => (
+              <ProjectRow key={item.id} item={item} />
+            ))}
+          </ul>
+        </section>
+      )}
+      <WorkspaceDrafts ownerId={user.id} />
+      <section aria-labelledby="create-title">
+        <h2 id="create-title" className="mb-3 text-xl font-semibold">
+          Crear
+        </h2>
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {availableActions.map(([title, href, description]) => (
+            <li key={href}>
+              <Link
+                href={href}
+                className="block h-full rounded-lg border border-border bg-card p-4 hover:border-primary"
+              >
+                <strong>{title}</strong>
+                <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </section>
   );
 });

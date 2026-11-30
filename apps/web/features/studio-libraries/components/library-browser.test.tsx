@@ -15,7 +15,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { initialTemplates } from '@/server/services/studio/initial-templates';
 import type { EntryOf, LibraryRef } from '@workspace/video-project';
 import { InstantiateForm, TemplateEditor } from './template-editor';
-import { LibraryBrowser } from './library-browser';
+import { AssetBrowser, LibraryBrowser } from './library-browser';
 import { useLibrary } from '../hooks/use-library';
 
 afterEach(() => {
@@ -142,3 +142,34 @@ it.each(['remotion', 'hyperframes'] as const)(
     await waitFor(() => expect(submitted).toEqual([engine]));
   }
 );
+
+it('switches between image, video and audio previews with a download fallback', async () => {
+  const assets = [
+    { id: 'image', name: 'Logo', mediaType: 'image/png', width: 100, height: 100 },
+    { id: 'video', name: 'Clip', mediaType: 'video/mp4', durationMs: 2000 },
+    { id: 'audio', name: 'Música', mediaType: 'audio/mpeg', durationMs: 1000 },
+  ];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        success: true,
+        data: { items: assets, nextCursor: null },
+      })
+    )
+  );
+  render(<AssetBrowser />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Vista previa de Logo' }));
+  expect(screen.getByRole('img', { name: 'Logo' }).getAttribute('src')).toMatch(
+    /\/api\/studio\/assets\/image$/
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Vista previa de Clip' }));
+  expect(screen.queryByRole('img', { name: 'Logo' })).toBeNull();
+  expect(screen.getByLabelText('Clip', { selector: 'video' }).tagName).toBe('VIDEO');
+  fireEvent.click(screen.getByRole('button', { name: 'Vista previa de Música' }));
+  expect(screen.queryByLabelText('Clip', { selector: 'video' })).toBeNull();
+  const audio = screen.getByLabelText('Música', { selector: 'audio' });
+  expect(audio.tagName).toBe('AUDIO');
+  fireEvent.error(audio);
+  expect(screen.getByRole('alert').textContent).toContain('Descargar archivo');
+});

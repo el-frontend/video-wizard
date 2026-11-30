@@ -1,5 +1,9 @@
 'use client';
-import { useState } from 'react';
+import Link from 'next/link';
+import { AssetPreview } from './asset-preview';
+import { LibraryNavigation } from './library-navigation';
+import { LibraryPreview } from './library-preview';
+import { useEffect, useRef, useState } from 'react';
 import { FileImage, Layers3, LayoutTemplate, Palette, Stamp, Upload } from 'lucide-react';
 import {
   type EngineId,
@@ -158,6 +162,13 @@ export function LibraryBrowser({ kind, initialId }: { kind: LibraryKind; initial
           Crear {singular[kind]}
         </button>
       </header>
+      <LibraryNavigation
+        active={
+          { template: '/templates', component: '/components', brand: '/brands', style: '/styles' }[
+            kind
+          ]
+        }
+      />
       <div className="library-layout">
         <section aria-label="Catálogo">
           <div className="library-toolbar">
@@ -296,6 +307,9 @@ export function LibraryBrowser({ kind, initialId }: { kind: LibraryKind; initial
                 </select>
               </label>
             )}
+            {(selected?.kind === 'template' || selected?.kind === 'component') && (
+              <LibraryPreview entry={selected} />
+            )}
             <fieldset disabled={busy} className="library-body">
               {selected?.kind === 'style' && (
                 <p className="edit-note">
@@ -388,23 +402,37 @@ export function LibraryBrowser({ kind, initialId }: { kind: LibraryKind; initial
   );
 }
 export function AssetBrowser() {
+  const [selectedId, setSelectedId] = useState<string>();
+  const previewHeading = useRef<HTMLHeadingElement>(null);
+  const previewTrigger = useRef<HTMLButtonElement>(null);
   const [media, setMedia] = useState(''),
     page = useAssetPage(media || undefined),
     [uploading, setUploading] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('');
+  const selected = page.items.find((item) => item.id === selectedId);
+  useEffect(() => {
+    if (selectedId) previewHeading.current?.focus();
+  }, [selectedId]);
   return (
     <section className="studio-workspace" lang="es">
       <header className="studio-heading">
         <h1>Recursos</h1>
       </header>
+      <LibraryNavigation active="/assets" />
       <div className="library-layout">
         <section>
           <div className="library-toolbar">
             <h2>Archivos del estudio</h2>
             <label>
               Tipo
-              <select value={media} onChange={(e) => setMedia(e.target.value)}>
+              <select
+                value={media}
+                onChange={(e) => {
+                  setSelectedId(undefined);
+                  setMedia(e.target.value);
+                }}
+              >
                 <option value="">Todos</option>
                 <option value="image">Imagen</option>
                 <option value="video">Video</option>
@@ -415,7 +443,7 @@ export function AssetBrowser() {
           </div>
           <ul className="project-list">
             {page.items.map((a) => (
-              <li className="project-row" key={a.id}>
+              <li className="project-row flex-wrap" key={a.id}>
                 <span className="project-symbol">
                   <FileImage size={20} />
                 </span>
@@ -427,6 +455,21 @@ export function AssetBrowser() {
                     {a.durationMs ? ' · ' + a.durationMs + ' ms' : ''}
                   </small>
                 </span>
+                {/^(image|video|audio)\//.test(a.mediaType) && (
+                  <button
+                    type="button"
+                    className="edit-button"
+                    aria-pressed={a.id === selectedId}
+                    aria-label={'Vista previa de ' + a.name}
+                    onClick={(event) => {
+                      previewTrigger.current = event.currentTarget;
+                      if (selectedId === a.id) previewHeading.current?.focus();
+                      else setSelectedId(a.id);
+                    }}
+                  >
+                    Vista previa
+                  </button>
+                )}
                 <a className="edit-button" href={'/api/studio/assets/' + a.id} download={a.name}>
                   Descargar
                 </a>
@@ -448,6 +491,38 @@ export function AssetBrowser() {
           )}
         </section>
         <section className="library-detail">
+          {selected && (
+            <section
+              key={selected.id}
+              className="mb-4 min-w-0 space-y-3"
+              aria-labelledby="asset-preview-title"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="asset-preview-title" ref={previewHeading} tabIndex={-1}>
+                  {selected.name}
+                </h2>
+                <button
+                  type="button"
+                  className="edit-button"
+                  onClick={() => {
+                    setSelectedId(undefined);
+                    previewTrigger.current?.focus();
+                  }}
+                >
+                  Cerrar vista previa
+                </button>
+              </div>
+              {selected.mediaType.startsWith('video/') && (
+                <Link
+                  className="edit-button"
+                  href={'/shorts?source=' + encodeURIComponent(selected.id)}
+                >
+                  Crear shorts
+                </Link>
+              )}
+              <AssetPreview asset={selected} />
+            </section>
+          )}
           <h2>Subir recurso</h2>
           <label className="edit-button edit-upload">
             <Upload aria-hidden="true" size={16} />

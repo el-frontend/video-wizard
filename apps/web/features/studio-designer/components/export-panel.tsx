@@ -18,10 +18,14 @@ export function ExportPanel({
   projectId,
   revision,
   disabled,
+  prepare,
+  dirty = false,
 }: {
   projectId: string;
   revision: string;
   disabled: boolean;
+  prepare?: () => Promise<{ revision: string } | null>;
+  dirty?: boolean;
 }) {
   const [open, setOpen] = useState(false),
     [items, setItems] = useState<ExportJob[]>([]),
@@ -29,6 +33,7 @@ export function ExportPanel({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [readError, setReadError] = useState('');
+  const actionPending = useRef(false);
   const admission = useRef<{ revision: string; key: string } | null>(null);
   const url = projectsUrl + '/' + encodeURIComponent(projectId) + '/exports';
   useEffect(() => {
@@ -58,11 +63,15 @@ export function ExportPanel({
     };
   }, [url, open, version]);
   async function action(job?: ExportJob) {
+    if (actionPending.current) return;
+    actionPending.current = true;
     setError('');
     setBusy(true);
     try {
-      if (!job && admission.current?.revision !== revision)
-        admission.current = { revision, key: crypto.randomUUID() };
+      const target = !job && prepare ? await prepare() : { revision };
+      if (!target) throw new Error('No se pudo guardar el proyecto para exportar.');
+      if (!job && admission.current?.revision !== target.revision)
+        admission.current = { revision: target.revision, key: crypto.randomUUID() };
       const item = await projectRequest<ExportJob>(
         job ? '/api/studio/exports/' + job.id + '/cancel' : url,
         {
@@ -72,7 +81,7 @@ export function ExportPanel({
             ? {}
             : {
                 body: JSON.stringify({
-                  baseRevision: revision,
+                  baseRevision: target.revision,
                   idempotencyKey: admission.current!.key,
                 }),
               }),
@@ -84,6 +93,7 @@ export function ExportPanel({
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo actualizar la exportación.');
     } finally {
+      actionPending.current = false;
       setBusy(false);
     }
   }
@@ -97,7 +107,7 @@ export function ExportPanel({
           disabled={busy || disabled}
           onClick={() => void action()}
         >
-          Exportar revisión guardada
+          {dirty ? 'Guardar y exportar' : 'Exportar revisión guardada'}
         </button>
         <span className="edit-note">Revisión {revision.slice(0, 8)}</span>
       </div>

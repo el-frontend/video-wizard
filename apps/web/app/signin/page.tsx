@@ -7,5 +7,9 @@ export default async function Page({
   searchParams: Promise<{ callbackUrl?: string | string[] }>;
 }) {
   const raw = (await searchParams).callbackUrl;
-  return <PublicAuth returnTo={safeReturnPath(typeof raw === 'string' ? raw : null)} />;
+  return (
+    <PublicAuth
+      returnTo={safeReturnPath(typeof raw === 'string' ? raw : raw === undefined ? '/' : null)}
+    />
+  );
 }

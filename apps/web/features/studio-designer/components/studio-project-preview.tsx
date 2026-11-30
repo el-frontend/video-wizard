@@ -19,6 +19,7 @@ interface Props {
   revision: string;
   document?: ProjectDraft;
   proposalId?: string;
+  libraryPreviewUrl?: string;
   onReady?: (handle: PreviewHandle | null) => void;
 }
 export function StudioProjectPreview({
@@ -27,6 +28,7 @@ export function StudioProjectPreview({
   document,
   onReady,
   proposalId,
+  libraryPreviewUrl,
 }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const ready = useRef(onReady);
@@ -39,6 +41,7 @@ export function StudioProjectPreview({
     const instance = crypto.randomUUID();
     const base = '/api/studio/projects/' + encodeURIComponent(projectId);
     const url =
+      libraryPreviewUrl ??
       base + (proposalId ? '/proposals/' + encodeURIComponent(proposalId) : '') + '/preview';
     setSession(null);
     setSource(undefined);
@@ -72,11 +75,14 @@ export function StudioProjectPreview({
     let retired: Promise<void> | undefined;
     const retire = () => {
       controller.abort();
-      retired ??= authenticatedFetch(base + '/preview?instance=' + instance, {
-        method: 'DELETE',
-        signal: AbortSignal.timeout(previewRetirementTimeoutMs),
-        keepalive: true,
-      }).then(
+      retired ??= authenticatedFetch(
+        (libraryPreviewUrl ?? base + '/preview') + '?instance=' + instance,
+        {
+          method: 'DELETE',
+          signal: AbortSignal.timeout(previewRetirementTimeoutMs),
+          keepalive: true,
+        }
+      ).then(
         () => {},
         () => {}
       );
@@ -87,7 +93,7 @@ export function StudioProjectPreview({
       unregister();
       void retire();
     };
-  }, [projectId, revision, document, proposalId]);
+  }, [projectId, revision, document, proposalId, libraryPreviewUrl]);
   useEffect(() => {
     if (!session) return;
     let nonce = '',

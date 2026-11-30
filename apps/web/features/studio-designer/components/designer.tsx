@@ -65,7 +65,13 @@ function TitleField({ title, onTitle }: { title: string; onTitle: (title: string
   );
 }
 
-export function Designer({ initial }: { initial: ProjectRecord }) {
+export function Designer({
+  initial,
+  shortsSource,
+}: {
+  initial: ProjectRecord;
+  shortsSource?: string;
+}) {
   const session = useProjectSession(initial.document.id, initial);
   const { draft, saved, selection, select, save, undo, redo, hasUnsavedChanges, retainDraft } =
     session;
@@ -284,9 +290,14 @@ export function Designer({ initial }: { initial: ProjectRecord }) {
           <ArrowLeft size={15} />
           Proyectos
         </Link>
+        {shortsSource && (
+          <Link href={'/shorts?source=' + encodeURIComponent(shortsSource)}>
+            <ArrowLeft size={15} /> Volver a los fragmentos
+          </Link>
+        )}
       </div>
       <header className="studio-heading designer-heading">
-        <h1>Diseñador</h1>
+        <h1>{draft.title}</h1>
         <div className="designer-actions">
           <span className="save-status" role="status">
             {session.status === 'saved' && <Check size={15} />}
@@ -321,6 +332,19 @@ export function Designer({ initial }: { initial: ProjectRecord }) {
             <Save size={16} />
             Guardar
           </button>
+          <ExportPanel
+            key={saved.document.id}
+            projectId={saved.document.id}
+            revision={saved.revision}
+            prepare={session.savedRevision}
+            dirty={session.hasUnsavedChanges()}
+            disabled={
+              !!session.conflict ||
+              session.resolving ||
+              session.replacingAudio ||
+              timingIssues.length > 0
+            }
+          />
         </div>
       </header>
       {session.conflict && (
@@ -373,6 +397,11 @@ export function Designer({ initial }: { initial: ProjectRecord }) {
         <>
           <AssistantPanel
             project={projectId}
+            context={{
+              title: draft.title,
+              scene: scene ? draft.scenes.indexOf(scene) + 1 : undefined,
+              layer: layer?.type,
+            }}
             selection={selection}
             savedRevision={session.savedRevision}
             master={saved.importContext?.narration?.playback === 'master'}
@@ -388,17 +417,6 @@ export function Designer({ initial }: { initial: ProjectRecord }) {
           />
         </>
       )}
-      <ExportPanel
-        key={saved.document.id}
-        projectId={saved.document.id}
-        revision={saved.revision}
-        disabled={
-          session.hasUnsavedChanges() ||
-          session.resolving ||
-          session.replacingAudio ||
-          timingIssues.length > 0
-        }
-      />
       <RevisionHistory
         record={session.conflict ?? saved}
         disabled={session.resolving || session.replacingAudio || session.status === 'saving'}
@@ -508,25 +526,27 @@ export function Designer({ initial }: { initial: ProjectRecord }) {
           </div>
         </div>
         <aside className="designer-details">
-          <h2>Proyecto</h2>
-          <TitleField
-            title={draft.title}
-            onTitle={(title) => session.dispatch({ type: 'set-title', title })}
-          />
-          <AppearancePicker
-            catalogGeneration={catalogGeneration}
-            key={draft.id}
-            document={draft}
-            scene={scene}
-            layer={layer}
-            onCommand={command}
-          />
-          <ProjectEditions
-            key={draft.id + '-editions'}
-            record={saved}
-            save={session.savedRevision}
-          />
-          <CanvasControls canvas={draft.canvas} onCommand={command} />
+          <details className="edit-panel" open={!layer}>
+            <summary>Configuración del proyecto</summary>
+            <TitleField
+              title={draft.title}
+              onTitle={(title) => session.dispatch({ type: 'set-title', title })}
+            />
+            <AppearancePicker
+              catalogGeneration={catalogGeneration}
+              key={draft.id}
+              document={draft}
+              scene={scene}
+              layer={layer}
+              onCommand={command}
+            />
+            <ProjectEditions
+              key={draft.id + '-editions'}
+              record={saved}
+              save={session.savedRevision}
+            />
+            <CanvasControls canvas={draft.canvas} onCommand={command} />
+          </details>
           {scene && <NarrationEditor scene={scene} onCommand={command} />}
           {layer?.type === 'audio' && scene && (
             <AudioInspector

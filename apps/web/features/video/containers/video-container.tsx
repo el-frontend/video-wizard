@@ -21,6 +21,7 @@ import {
   editedClipCues,
   toLegacySeconds,
 } from '@/features/studio-shorts/lib/timing';
+import { writeHandoff } from '@/features/studio-shorts/lib/batch-draft';
 import { openClipJob } from '@/features/studio-shorts/lib/api';
 import { getDimensions } from '../lib/aspect-ratios';
 import { useRouter } from 'next/navigation';
@@ -39,7 +40,13 @@ import { toast } from 'sonner';
  *    - Edit subtitles (updates preview instantly)
  * 5. When ready, click "Render Final" → sends to Remotion server for final render
  */
-export function VideoContainer({ ownerId }: { ownerId: string }) {
+export function VideoContainer({
+  ownerId,
+  reviewOnly = false,
+}: {
+  ownerId: string;
+  reviewOnly?: boolean;
+}) {
   const router = useRouter();
   const [openingJob, setOpeningJob] = useState<string>();
   const [generatedClips, setGeneratedClips] = useState<GeneratedClip[]>([]);
@@ -54,6 +61,7 @@ export function VideoContainer({ ownerId }: { ownerId: string }) {
     inputMode,
     aspectRatio,
     currentStep,
+    sourceAssetId,
     transcription,
     analysis,
     language,
@@ -68,7 +76,7 @@ export function VideoContainer({ ownerId }: { ownerId: string }) {
   } = useVideoProcessing({
     onComplete: (data, assetId, _transcription) => {
       console.log('Analysis completed:', data);
-      handleGenerateClips(data, assetId, _transcription);
+      if (!reviewOnly) void handleGenerateClips(data, assetId, _transcription);
     },
     onError: (err) => {
       console.error('Processing error:', err);
@@ -409,6 +417,27 @@ export function VideoContainer({ ownerId }: { ownerId: string }) {
         <TranscriptionResults transcription={transcription} />
       )}
 
+      {analysis?.clips.length && transcription && sourceAssetId ? (
+        <button
+          type="button"
+          className="edit-button"
+          onClick={() => {
+            const ranges = [...analysis.clips]
+              .sort((a, b) => b.viral_score - a.viral_score)
+              .slice(0, 5)
+              .map((clip) => ({
+                start: String(Math.round(clip.start_time * 1000)),
+                end: String(Math.round(clip.end_time * 1000)),
+              }));
+            if (writeHandoff(ownerId, { assetId: sourceAssetId, cues: transcription.cues, ranges }))
+              router.push('/shorts');
+            else toast.error('No se pudo transferir el video a Shorts.');
+          }}
+        >
+          Revisar fragmentos en Shorts
+        </button>
+      ) : null}
+
       {/* Show analysis summary after analysis completes */}
       {analysis &&
         currentStep === 'complete' &&
@@ -417,7 +446,9 @@ export function VideoContainer({ ownerId }: { ownerId: string }) {
           <div className="rounded-lg border border-border bg-card p-6 shadow-lg">
             <h3 className="text-xl font-bold mb-2 text-foreground">🎉 Analysis Complete!</h3>
             <p className="text-muted-foreground mb-4">
-              Found {analysis.clips.length} viral moments. Generating top 5 clips...
+              {reviewOnly
+                ? `Encontramos ${analysis.clips.length} sugerencias. Revísalas en Shorts para elegir qué fragmentos crear.`
+                : `Found ${analysis.clips.length} viral moments. Generating top 5 clips…`}
             </p>
           </div>
         )}

@@ -9,9 +9,18 @@ import type {
 } from '@workspace/video-project';
 import { registerSource, shortsRequest, transcribeSource } from '../lib/api';
 import type { ShortRange } from '../lib/timing';
+import { projectRequest } from '@/features/studio-projects/project-api';
+import {
+  batchKey,
+  readBatch,
+  readHandoff,
+  clearHandoff,
+  writeDraft,
+  type ShortsHandoff,
+} from '../lib/batch-draft';
 import { notifyProjectSaved } from '@/features/studio-projects/project-api';
 
-export function useShorts() {
+export function useShorts(ownerId?: string, sourceId?: string) {
   const [asset, setAsset] = useState<AssetDescriptor>(),
     [cues, setCues] = useState<CaptionCue[]>([]);
   const [transcribed, setTranscribed] = useState(false),
@@ -19,7 +28,52 @@ export function useShorts() {
   const [busy, setBusy] = useState(''),
     [error, setError] = useState('');
   const flight = useRef<AbortController | null>(null);
-  useEffect(() => () => flight.current?.abort(), []);
+  const [loaded, setLoaded] = useState(false);
+  const [suggestions, setSuggestions] = useState<ShortsHandoff['ranges']>();
+  const [storageFailed, setStorageFailed] = useState(false);
+  useEffect(() => {
+    if (ownerId) {
+      const batch = readBatch(ownerId);
+      const handoff = readHandoff(ownerId);
+      if (batch) {
+        setAsset(batch.asset);
+        setCues(batch.cues);
+        setTranscribed(batch.transcribed);
+        setProjects(batch.projects);
+      }
+      const requested = handoff?.assetId ?? sourceId;
+      if (requested && (handoff || requested !== batch?.asset.id)) {
+        void run('Preparando video…', async (signal) => {
+          const result = await projectRequest<AssetDescriptor>(
+            '/api/studio/assets/' + encodeURIComponent(requested) + '/metadata',
+            { signal }
+          );
+          if (!result.mediaType.startsWith('video/') || !result.durationMs)
+            throw new Error('Selecciona un archivo de video con duración medida.');
+          if (!signal.aborted) {
+            setAsset(result);
+            setCues(handoff?.cues ?? []);
+            setTranscribed(!!handoff?.cues.length);
+            setProjects([]);
+            setSuggestions(handoff?.ranges);
+            if (handoff) clearHandoff(ownerId);
+          }
+        });
+      }
+    }
+    setLoaded(true);
+    return () => {
+      flight.current?.abort();
+      flight.current = null;
+    };
+    // Restore for the mounted owner and source.
+  }, [ownerId, sourceId]);
+  useEffect(() => {
+    if (loaded && ownerId && asset)
+      setStorageFailed(
+        !writeDraft(localStorage, batchKey(ownerId), { asset, cues, transcribed, projects })
+      );
+  }, [ownerId, loaded, asset, cues, transcribed, projects]);
   async function run(label: string, work: (signal: AbortSignal) => Promise<void>) {
     if (flight.current) return;
     const controller = new AbortController();
@@ -45,6 +99,7 @@ export function useShorts() {
         throw Error('Selecciona un archivo de video con duración medida.');
       if (!signal.aborted) {
         setAsset(result);
+        setSuggestions(undefined);
         setCues([]);
         setTranscribed(false);
         setProjects([]);
@@ -93,11 +148,30 @@ export function useShorts() {
   }
   function reset() {
     if (flight.current) return;
+    if (ownerId) {
+      writeDraft(localStorage, batchKey(ownerId), undefined);
+      if (asset) writeDraft(localStorage, batchKey(ownerId) + ':' + asset.id, undefined);
+    }
     setAsset(undefined);
+    setSuggestions(undefined);
+    setStorageFailed(false);
     setCues([]);
     setTranscribed(false);
     setProjects([]);
     setError('');
   }
-  return { asset, cues, transcribed, projects, busy, error, load, transcribe, create, reset };
+  return {
+    asset,
+    cues,
+    transcribed,
+    projects,
+    busy,
+    error,
+    load,
+    transcribe,
+    create,
+    reset,
+    suggestions,
+    storageFailed,
+  };
 }

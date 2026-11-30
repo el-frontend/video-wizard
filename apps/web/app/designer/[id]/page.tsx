@@ -7,7 +7,7 @@ import { Designer } from '@/features/studio-designer/components/designer';
 
 export const metadata: Metadata = { title: 'Diseñador · Video Wizard' };
 
-export default workspacePage('/designer/[id]', async (user, { params }) => {
+export default workspacePage('/designer/[id]', async (user, { params, searchParams }) => {
   const { id } = await params;
   const initial = await new ProjectService(db).get(user.id, id!).catch((error: unknown) => {
     if (error instanceof ProjectNotFoundError) notFound();
@@ -31,5 +31,8 @@ export default workspacePage('/designer/[id]', async (user, { params }) => {
         )}
       </main>
     );
-  return <Designer key={id} initial={initial} />;
+  const { shorts } = await searchParams;
+  const shortsSource =
+    typeof shorts === 'string' && initial.document.assetIds.includes(shorts) ? shorts : undefined;
+  return <Designer key={id} initial={initial} shortsSource={shortsSource} />;
 });

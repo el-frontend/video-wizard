@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { Scissors, Upload } from 'lucide-react';
+import { batchKey } from '../lib/batch-draft';
 import { RangeEditor } from './range-editor';
 import { useShorts } from '../hooks/use-shorts';
 function clock(ms: number) {
@@ -14,8 +15,16 @@ function clock(ms: number) {
     String(ms % 1000).padStart(3, '0')
   );
 }
-export function ShortsWorkspace() {
-  const studio = useShorts(),
+export function ShortsWorkspace({
+  ownerId,
+  sourceId,
+  analysisAvailable,
+}: {
+  ownerId?: string;
+  sourceId?: string;
+  analysisAvailable?: boolean;
+}) {
+  const studio = useShorts(ownerId, sourceId),
     video = useRef<HTMLVideoElement>(null);
   const [url, setUrl] = useState('');
   const asset = studio.asset;
@@ -34,6 +43,7 @@ export function ShortsWorkspace() {
           </button>
         )}
       </header>
+      {studio.storageFailed && <p role="status">No se pudo guardar el lote en este navegador.</p>}
       {studio.error && (
         <p className="shorts-error" role="alert">
           {studio.error}
@@ -46,6 +56,16 @@ export function ShortsWorkspace() {
         <div className="shorts-import">
           <section>
             <h2>Video de origen</h2>
+            <div className="flex flex-wrap gap-2">
+              <Link className="edit-button" href="/assets">
+                Elegir de Recursos
+              </Link>
+              {analysisAvailable && (
+                <Link className="edit-button" href="/video-wizard?review=shorts">
+                  Sugerir fragmentos con IA
+                </Link>
+              )}
+            </div>
             <p>Elige un video para marcar los fragmentos que quieras editar.</p>
             <label className="edit-upload studio-primary">
               <Upload size={18} aria-hidden="true" />
@@ -152,7 +172,9 @@ export function ShortsWorkspace() {
             <RangeEditor
               sourceId={asset.id}
               captions={studio.cues}
-              key={asset.id}
+              key={asset.id + (studio.suggestions ? ':suggested' : '')}
+              storageKey={ownerId ? batchKey(ownerId) + ':' + asset.id : undefined}
+              suggestions={studio.suggestions}
               duration={asset.durationMs!}
               position={() => Math.round((video.current?.currentTime ?? 0) * 1000)}
               busy={!!studio.busy}
@@ -170,7 +192,12 @@ export function ShortsWorkspace() {
                       <strong>{p.document.title}</strong>
                       <small>{clock(p.document.durationMs)}</small>
                     </span>
-                    <Link className="edit-button" href={'/designer/' + p.document.id}>
+                    <Link
+                      className="edit-button"
+                      href={
+                        '/designer/' + p.document.id + '?shorts=' + encodeURIComponent(asset.id)
+                      }
+                    >
                       Abrir en diseñador
                     </Link>
                   </li>

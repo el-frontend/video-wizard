@@ -11,6 +11,7 @@ import { useCompanion } from '../hooks/use-companion';
 import { RequestReceipt, requestKinds } from './request-receipt';
 type Props = {
   project: string;
+  context?: { title: string; scene?: number; layer?: string };
   selection: EditorSelection;
   savedRevision: () => Promise<ProjectRecord | null>;
   master?: boolean;
@@ -20,6 +21,7 @@ type Props = {
 };
 export function AssistantPanel({
   project,
+  context,
   selection,
   savedRevision,
   master,
@@ -42,6 +44,13 @@ export function AssistantPanel({
       </summary>
       {open && (
         <>
+          {context && (
+            <p className="edit-note">
+              {context.title}
+              {context.scene ? ' · Escena ' + context.scene : ''}
+              {context.layer ? ' · Capa seleccionada' : ''}
+            </p>
+          )}
           <label htmlFor={id + 'binding'}>Conversación vinculada</label>
           <select
             id={id + 'binding'}
