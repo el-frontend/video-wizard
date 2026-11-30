@@ -46,7 +46,7 @@ test('plays and seeks an editable Remotion project with captions and an inspecto
   await expect
     .poll(() => page.locator('html').getAttribute('data-time').then(Number))
     .toBeGreaterThan(250);
-  await verifyPausedSeek(page, 3000, 30);
+  await verifyPausedSeek(page, 'remotion', 'Palabras de prueba');
   await page.getByRole('button', { name: /Subtítulos.*Z/ }).click();
   await expect(page.getByRole('region', { name: 'Editor de subtítulos' })).toContainText(
     'Palabras de prueba'

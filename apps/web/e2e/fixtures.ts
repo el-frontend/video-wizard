@@ -1,5 +1,6 @@
 import { test as base, expect, type Page, type BrowserContext } from '@playwright/test';
 import { join } from 'node:path';
+import { writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 export { expect };
 let cookies: Awaited<ReturnType<BrowserContext['cookies']>> | undefined;
@@ -94,7 +95,11 @@ export async function action<T>(
   return result.data;
 }
 
-export async function verifyPausedSeek(page: Page, durationMs: number, fps: number) {
+export async function verifyPausedSeek(
+  page: Page,
+  engine: 'remotion' | 'hyperframes',
+  cue: string
+) {
   const slider = page.getByRole('slider', { name: 'Posición de reproducción' });
   const clock = async () => Number(await page.locator('html').getAttribute('data-time'));
   await page.getByRole('button', { name: 'Pausar', exact: true }).click();
@@ -106,11 +111,37 @@ export async function verifyPausedSeek(page: Page, durationMs: number, fps: numb
   await slider.press('Home');
   await expect.poll(clock).toBe(0);
   const viewport = page.locator('.studio-stage iframe').first();
+  const shell = viewport.contentFrame();
+  const composition = engine === 'hyperframes' ? shell.frameLocator('iframe') : shell;
+  const caption = composition.getByText(cue, { exact: true });
+  await expect(caption).toBeHidden();
   const initial = await viewport.screenshot();
+
+  // Both fixtures have a caption on frame 30 (1000 ms at 30 fps) and none on frame zero.
+  await slider.fill('1000');
+  await expect.poll(clock).toBe(1000);
+  await expect(caption).toBeVisible();
+  const target = await viewport.screenshot();
+  const cueBox = await caption.boundingBox();
+  if (!cueBox) throw new Error('El subtítulo debe tener un área visible en el preview.');
+  const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+  const clip = { ...cueBox, x: cueBox.x + scroll.x, y: cueBox.y + scroll.y };
+  const cuePixels = await page.screenshot({ clip });
+
   await slider.press('End');
-  await expect.poll(clock).toBeGreaterThanOrEqual(durationMs - Math.ceil(1000 / fps) - 1);
-  expect(await clock()).toBeLessThan(durationMs);
+  await expect.poll(clock).toBe(2967);
   await slider.press('Home');
   await expect.poll(clock).toBe(0);
-  await expect.poll(async () => Buffer.compare(initial, await viewport.screenshot())).toBe(0);
+  await expect(caption).toBeHidden();
+  await expect.poll(async () => (await viewport.screenshot()).equals(initial)).toBe(true);
+  const restored = await viewport.screenshot();
+  expect(restored.equals(initial)).toBe(true);
+  expect(
+    (await page.screenshot({ clip })).equals(cuePixels),
+    'El área del subtítulo debe cambiar'
+  ).toBe(false);
+  const folder = process.env.STUDIO_E2E_EVIDENCE!;
+  await writeFile(join(folder, engine + '-seek-0.png'), initial);
+  await writeFile(join(folder, engine + '-seek-1000.png'), target);
+  await writeFile(join(folder, engine + '-seek-restored.png'), restored);
 }
