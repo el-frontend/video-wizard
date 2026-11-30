@@ -28,4 +28,4 @@ Older render requests can omit `sourceDurationMs`. The processing engine probes 
 
 ## Regresión posterior
 
-El inicio de sesión actual usa Better Auth y las fuentes del build están incluidas localmente. El build aislado del editor genera las páginas de acceso. El recorrido `pnpm --filter web test --mode journey test/auth-journey.test.mjs` usa un propietario migrado, Whisper local, Chromium y el encoder del contenedor. El resultado observado de cada tramo y su revisión se registran en la [aceptación integral](studio-integral.md).
+El inicio de sesión actual usa Better Auth y las fuentes del build están incluidas localmente. El build aislado del editor genera las páginas de acceso. El recorrido `pnpm --filter web test --mode journey test/auth-journey.test.mjs` usa un propietario migrado, Whisper local, Chromium y el encoder del contenedor. En las fuentes de `f412470` completó los tres servicios del doctor, la transcripción y la descarga de 60 cuadros H.264 con AAC. El subtítulo se comprobó sobre el MP4 autenticado y el acceso del segundo propietario se rechazó. [Resultados del recorrido y SHA-256](studio-integral.md).
