@@ -16,6 +16,7 @@ import {
   ProjectDraftSchema,
   projectDurationMs,
   supportsStudioEngine,
+  isTakeStale,
   validComponentProps,
   type EntryOf,
   type JsonValue,
@@ -77,7 +78,7 @@ function assignSlot(
       if (target.field === 'narration')
         for (const layer of scene.layers)
           if (layer.type === 'audio' && layer.take)
-            layer.take.stale = layer.take.spokenText !== value;
+            layer.take.stale = isTakeStale(layer.take.spokenText, value);
     }
     return;
   }
@@ -226,7 +227,8 @@ export class TemplateService {
         if (layer.overrides)
           diagnostics.push(...projectAppearance(doc, dependencies, layer).diagnostics);
       }
-    const issue = diagnostics.find((d) => d.severity === 'error');
+    // Source tails remain editable in a template. Export checks the saved revision again.
+    const issue = diagnostics.find((d) => d.severity === 'error' && d.code !== 'source-end-range');
     if (issue) invalid(issue.message);
     return doc;
   }

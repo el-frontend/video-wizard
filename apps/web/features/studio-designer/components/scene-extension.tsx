@@ -22,67 +22,67 @@ export function SceneExtension({
 }) {
   const [proposal, setProposal] = useState<number | null>(null);
   const durationMs = proposal ?? scene.durationMs;
-  const command = { type: 'extend-scene' as const, sceneId: scene.id, durationMs };
-  const preview = useMemo(() => {
-    if (durationMs <= scene.durationMs) return null;
+  const edit = useMemo(() => {
+    if (durationMs === scene.durationMs) return null;
+    const command = { type: 'set-scene-duration' as const, sceneId: scene.id, durationMs };
     try {
-      return applyCommand(document, { type: 'extend-scene', sceneId: scene.id, durationMs });
-    } catch {
-      return null;
-    }
-  }, [document, durationMs, scene.id, scene.durationMs]);
-  function issue(ms: number) {
-    if (!Number.isSafeInteger(ms))
-      return 'Introduce una duración entera en el intervalo permitido.';
-    for (const layer of scene.layers) {
-      if (layer.endAnchor === 'scene-end' && 'sourceInMs' in layer) {
-        const message = checkLayerRange(
-          layer,
-          { endMs: Math.max(ms, layer.endMs) },
-          asset(layer.assetId)?.durationMs
-        );
-        if (message) return message;
+      const preview = applyCommand(document, command);
+      if (durationMs > scene.durationMs) {
+        for (const layer of scene.layers) {
+          if (layer.endAnchor !== 'scene-end' || !('sourceInMs' in layer)) continue;
+          const error = checkLayerRange(
+            layer,
+            { endMs: Math.max(durationMs, layer.endMs) },
+            asset(layer.assetId)?.durationMs
+          );
+          if (error) return { error };
+        }
       }
+      return { preview, command };
+    } catch (cause) {
+      return {
+        error:
+          cause instanceof RangeError
+            ? cause.message
+            : 'La duración excede el intervalo permitido del proyecto.',
+      };
     }
-  }
+  }, [document, scene, asset, durationMs]);
   const next = document.scenes[document.scenes.findIndex((s) => s.id === scene.id) + 1];
   return (
     <details className="edit-section">
       <summary>Duración de la escena</summary>
       <NumberField
-        label="Ampliar hasta (ms)"
+        label="Duración propuesta (ms)"
         value={durationMs}
-        min={scene.durationMs}
+        min={1}
         onCommit={(ms) => {
-          const error = issue(ms);
-          if (error) return error;
           setProposal(ms);
         }}
       />
-      {durationMs > scene.durationMs && !preview && (
-        <p role="alert">La ampliación excede la duración permitida del proyecto.</p>
-      )}
-      {preview && (
+      {edit?.error && <p role="alert">{edit.error}</p>}
+      {edit?.preview && (
         <div>
           <p className="edit-note" role="status">
             Escena de {scene.durationMs} a {durationMs} ms. Proyecto de {document.durationMs} a{' '}
-            {preview.durationMs} ms.
-            {next && ' La escena siguiente comenzará en ' + sceneStartMs(preview, next.id) + ' ms.'}
-            {' Capas con fin anclado que se amplían: ' +
-              scene.layers.filter((l) => l.endAnchor === 'scene-end' && l.endMs < durationMs)
-                .length +
-              '.'}
+            {edit.preview.durationMs} ms.
+            {next &&
+              ' La escena siguiente comenzará en ' + sceneStartMs(edit.preview, next.id) + ' ms.'}
+            {durationMs > scene.durationMs &&
+              ' Capas con fin anclado que se amplían: ' +
+                scene.layers.filter((l) => l.endAnchor === 'scene-end' && l.endMs < durationMs)
+                  .length +
+                '.'}
           </p>
           <button
             className="edit-button"
             type="button"
-            disabled={!!issue(durationMs)}
             onClick={() => {
-              onCommand(command);
+              onCommand(edit.command);
               setProposal(null);
             }}
           >
-            Aplicar ampliación
+            {durationMs < scene.durationMs ? 'Aplicar duración' : 'Aplicar ampliación'}
           </button>
         </div>
       )}

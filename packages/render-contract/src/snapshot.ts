@@ -91,7 +91,7 @@ export function validateSnapshot(snapshot: ExportSnapshot): Diagnostic[] {
       });
     }
   const fonts = library.flatMap((entry) => ('fonts' in entry ? (entry.fonts ?? []) : []));
-  function validateMedia(layer: Layer, sceneId?: string) {
+  function validateMedia(layer: Layer, windowEndMs: number, sceneId?: string) {
     if (!('assetId' in layer) || !Object.hasOwn(dependencies.assets, layer.assetId)) return;
     const media = dependencies.assets[layer.assetId];
     if (!media) return;
@@ -142,9 +142,21 @@ export function validateSnapshot(snapshot: ExportSnapshot): Diagnostic[] {
         ...location,
         message: 'El recorte comienza fuera de la duración del recurso.',
       });
+    } else if (
+      'sourceInMs' in layer &&
+      media.durationMs !== undefined &&
+      layer.sourceInMs + Math.max(0, Math.min(layer.endMs, windowEndMs) - layer.startMs) >
+        media.durationMs
+    ) {
+      diagnostics.push({
+        code: 'source-end-range',
+        severity: 'error',
+        ...location,
+        message: 'El tramo de la capa «' + layer.id + '» supera la duración medida del recurso.',
+      });
     }
   }
-  for (const layer of document.globalAudio) validateMedia(layer);
+  for (const layer of document.globalAudio) validateMedia(layer, document.durationMs);
   const boundaries = sceneFrames(document);
   for (const [index, scene] of document.scenes.entries()) {
     if (boundaries[index]!.durationInFrames === 0)
@@ -155,7 +167,7 @@ export function validateSnapshot(snapshot: ExportSnapshot): Diagnostic[] {
         message: 'La escena no ocupa ningún cuadro a esta frecuencia.',
       });
     for (const layer of scene.layers) {
-      validateMedia(layer, scene.id);
+      validateMedia(layer, scene.durationMs, scene.id);
       if (layer.type === 'text' || layer.type === 'captions' || layer.type === 'component') {
         const { family, weight } = projectAppearance(document, dependencies, layer);
         const registered = fonts.some(

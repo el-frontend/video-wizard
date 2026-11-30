@@ -12,6 +12,7 @@ import { TemplateStructureSchema, manifestFields } from '@workspace/video-projec
 import { post, pin, useLibrary, keyOf } from '../hooks/use-library';
 import { AssetField, useIdentity, type Publish } from './edition-fields';
 import Link from 'next/link';
+import { engineName } from '@/features/studio-projects/project-labels';
 
 type Field = ReturnType<typeof manifestFields>[string];
 type Binding = { name: string; field: Field; target: TemplateSlot };
@@ -147,7 +148,7 @@ export function TemplateEditor({
       }}
     >
       {identity.fields}
-      <p>Motor · {entry?.engine === 'hyperframes' ? 'HyperFrames' : 'Remotion'}</p>
+      <p>Motor · {engineName[engine]}</p>
       <fieldset>
         <legend>Secuencia</legend>
         {structure.scenes.map((s, i) => (
@@ -345,7 +346,7 @@ export function InstantiateForm({ entry }: { entry: EntryOf<'template'> }) {
         }
       }}
     >
-      <p>Motor · Remotion</p>
+      <p>Motor · {engineName[entry.engine]}</p>
       {Object.entries(entry.manifest.props).map(([key, def]) => {
         const slot = entry.structure?.slots[key];
         const s = entry.structure;

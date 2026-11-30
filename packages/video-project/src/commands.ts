@@ -104,6 +104,11 @@ export const ProjectCommandSchema = z.discriminatedUnion('type', [
     cues: z.array(CaptionCueSchema).optional(),
   }),
   z.strictObject({ type: z.literal('extend-scene'), ...scene, durationMs: z.int().positive() }),
+  z.strictObject({
+    type: z.literal('set-scene-duration'),
+    ...scene,
+    durationMs: z.int().positive(),
+  }),
 ]);
 export type ProjectCommand = z.infer<typeof ProjectCommandSchema>;
 
@@ -125,6 +130,10 @@ function move<T extends { id: string }>(items: T[], id: string, beforeId?: strin
   const [item] = items.splice(index, 1);
   insert(items, item!, beforeId);
   return true;
+}
+
+export function isTakeStale(spokenText: string, narration?: string) {
+  return !spokenText.trim() || (narration !== undefined && spokenText !== narration);
 }
 
 export function applyCommand(project: ProjectDraft, input: ProjectCommand): ProjectDraft {
@@ -236,8 +245,7 @@ export function applyCommand(project: ProjectDraft, input: ProjectCommand): Proj
         edited.editorial.narration = command.text;
         for (const layer of edited.layers) {
           if (layer.type === 'audio' && layer.take)
-            layer.take.stale =
-              !layer.take.spokenText.trim() || layer.take.spokenText !== command.text;
+            layer.take.stale = isTakeStale(layer.take.spokenText, command.text);
         }
       }
       break;
@@ -278,10 +286,7 @@ export function applyCommand(project: ProjectDraft, input: ProjectCommand): Proj
         durationMs: command.durationMs,
         provider: command.provider,
         spokenText: command.spokenText,
-        stale:
-          !command.spokenText.trim() ||
-          (edited.editorial?.narration !== undefined &&
-            edited.editorial.narration !== command.spokenText),
+        stale: isTakeStale(command.spokenText, edited.editorial?.narration),
       };
       if (!draft.assetIds.includes(command.assetId)) draft.assetIds.push(command.assetId);
       if (command.cues === undefined) break;
@@ -299,10 +304,24 @@ export function applyCommand(project: ProjectDraft, input: ProjectCommand): Proj
       }
       break;
     }
+    case 'set-scene-duration':
     case 'extend-scene': {
       const edited = get(scenes, command.sceneId);
-      if (command.durationMs < edited.durationMs)
-        throw new RangeError('La ampliación no puede acortar la escena');
+      if (command.durationMs < edited.durationMs) {
+        if (command.type === 'extend-scene')
+          throw new RangeError('La ampliación no puede acortar la escena');
+        const blockers = edited.layers.flatMap((layer, index) =>
+          layer.endMs > command.durationMs
+            ? ['capa ' + (index + 1) + ' («' + layer.id + '», fin ' + layer.endMs + ' ms)']
+            : []
+        );
+        if (blockers.length)
+          throw new RangeError(
+            'Ajusta el intervalo antes de acortar la escena: ' + blockers.join(', ') + '.'
+          );
+        edited.durationMs = command.durationMs;
+        break;
+      }
       if (command.durationMs === edited.durationMs) break;
       edited.durationMs = command.durationMs;
       for (const layer of edited.layers)

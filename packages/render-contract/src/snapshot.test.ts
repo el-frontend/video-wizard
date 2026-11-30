@@ -164,7 +164,7 @@ it('requires the actual weight of the pinned Viral preset for captions and compo
   expect(validateSnapshot(snapshot)).toEqual([]);
 });
 
-it('validates media kind, measured entry time and global audio without trimming the editorial tail', () => {
+it('checks both ends of measured video and global audio without changing editorial timing', () => {
   const s = fixture(),
     scene = s.document.scenes[0]!,
     base = { startMs: 0, endMs: 3000, visible: true, endAnchor: 'fixed' as const, zIndex: 0 };
@@ -179,7 +179,8 @@ it('validates media kind, measured entry time and global audio without trimming 
     id: 'clip',
     type: 'video' as const,
     assetId: 'clip',
-    sourceInMs: 899,
+    sourceInMs: 100,
+    endMs: 800,
     volume: 1,
     fit: 'cover' as const,
     focalPoint: { x: 0.5, y: 0.5 },
@@ -191,11 +192,29 @@ it('validates media kind, measured entry time and global audio without trimming 
     type: 'audio' as const,
     assetId: 'audio',
     volume: 1,
-    sourceInMs: 449,
+    sourceInMs: 50,
+    endMs: 400,
   };
   scene.layers = [clip];
   s.document.globalAudio = [audio];
   expect(validateSnapshot(s)).toEqual([]);
+  clip.endMs++;
+  audio.endMs++;
+  expect(validateSnapshot(s)).toEqual([
+    expect.objectContaining({ code: 'source-end-range', severity: 'error', layerId: 'track' }),
+    expect.objectContaining({
+      code: 'source-end-range',
+      severity: 'error',
+      layerId: 'clip',
+      sceneId: 'outro',
+    }),
+  ]);
+  expect([clip.endMs, audio.endMs]).toEqual([801, 401]);
+  // Only the interval inside the scene is played; layer overflow has its own diagnostic.
+  scene.durationMs = 800;
+  s.document.durationMs = 800;
+  audio.endMs--;
+  expect(validateSnapshot(s).map((diagnostic) => diagnostic.code)).toEqual(['layer-overflow']);
   clip.assetId = 'picture';
   audio.sourceInMs = 450;
   expect(validateSnapshot(s)).toEqual(

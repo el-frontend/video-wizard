@@ -336,3 +336,26 @@ test('changing a caption preset or audio association preserves cue IDs, times an
   });
   expect(linked).toEqual(styled);
 });
+
+test('shortens a scene without retiming local layers or absolute tracks and names a blocking layer', () => {
+  const draft = exampleProject();
+  const command = { type: 'set-scene-duration' as const, sceneId: 'intro', durationMs: 3000 };
+  expect(() => applyCommand(draft, command)).toThrow(/speech/);
+  const scene = draft.scenes[0]!;
+  scene.durationMs = 5000;
+  draft.durationMs = 8000;
+  scene.layers.forEach((layer) => {
+    layer.startMs = 100;
+    layer.endMs = 2900;
+  });
+  const shortened = applyCommand(draft, command);
+  expect(shortened.scenes[0]).toEqual({ ...scene, durationMs: 3000 });
+  expect(shortened.scenes[1]).toEqual(draft.scenes[1]);
+  expect(sceneStartMs(shortened, 'outro')).toBe(3000);
+  expect(shortened.globalAudio).toEqual(draft.globalAudio);
+  expect(shortened.durationMs).toBe(7000);
+  scene.layers = [];
+  draft.globalAudio = [];
+  expect(applyCommand(draft, command).durationMs).toBe(6000);
+  expect(() => applyCommand(draft, { ...command, type: 'extend-scene' })).toThrow(/acortar/);
+});
