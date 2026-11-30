@@ -7,7 +7,7 @@ import { bundle } from '@remotion/bundler';
 import { makeCancelSignal, renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import { execFile } from 'node:child_process';
 import { bundlePublicPath, hostRenderBundle } from './render-bundle-host.js';
-import { writeFile, readFile } from 'node:fs/promises';
+import { writeFile, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import {
@@ -240,30 +240,35 @@ export class RemotionProjectAdapter implements EngineAdapter {
     const { cancelSignal, cancel } = makeCancelSignal();
     signal.addEventListener('abort', cancel, { once: true });
     const output = join(prepared.workspace, 'video.mp4');
+    // Remotion validates H.264 + intermediate PCM against a MOV/MKV extension.
+    const stagingOutput = join(prepared.workspace, 'encoding.mov');
     try {
       signal.throwIfAborted();
       const { hasAudio } = JSON.parse(
         await readFile(join(prepared.workspace, 'render-manifest.json'), 'utf8')
       );
+      const durationSeconds = options.composition.durationInFrames / options.composition.fps;
       await renderMedia({
         muted: hasAudio === false,
         ...options,
         codec: 'h264',
-        outputLocation: output,
+        audioCodec: 'pcm-16',
+        outputLocation: stagingOutput,
         cancelSignal,
-        // AAC packet padding may extend the MP4 beyond the last saved frame.
-        ffmpegOverride: ({ type, args }) =>
-          type === 'stitcher'
-            ? [
-                ...args.slice(0, -1),
-                '-t',
-                String(options.composition.durationInFrames / options.composition.fps),
-                args[args.length - 1]!,
-              ]
-            : args,
+        // Encode the WAV in the MP4 muxer so its edit list retains AAC encoder priming.
+        ffmpegOverride: ({ type, args }) => {
+          if (type !== 'stitcher') return args;
+          const muxArgs = args.slice(0, -1);
+          const audio = muxArgs.indexOf('-c:a');
+          if (audio !== -1)
+            muxArgs.splice(audio, 2, '-c:a', 'libfdk_aac', '-b:a', '320k', '-cutoff', '18000');
+          return [...muxArgs, '-t', String(durationSeconds), '-f', 'mp4', stagingOutput];
+        },
         concurrency: 2,
         onProgress: ({ progress }) => onProgress(progress),
       });
+      signal.throwIfAborted();
+      await rename(stagingOutput, output);
       const { stdout } = await exec(
         'ffprobe',
         [
@@ -295,6 +300,7 @@ export class RemotionProjectAdapter implements EngineAdapter {
     } finally {
       signal.removeEventListener('abort', cancel);
       close();
+      await rm(stagingOutput, { force: true });
     }
   }
 }
