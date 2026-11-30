@@ -1,6 +1,6 @@
 import { encodeLegacy } from './legacy-encoder';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { once } from 'node:events';
@@ -33,9 +33,12 @@ it('executes an admitted job after expiry and closes the staged media host', asy
   const bytes = Buffer.from('technical-media');
   const hash = createHash('sha256').update(bytes).digest('hex');
   await writeFile(await assetPath(directory, ownerId, hash, true), bytes);
+  const bundle = join(directory, 'bundle');
+  await mkdir(bundle);
+  await writeFile(join(bundle, 'index.html'), '<head></head>');
   const queue = makeRenderQueue({
     rendersDir: directory,
-    serveUrl: 'fixture',
+    serveUrl: bundle,
     encode: encodeLegacy,
   });
   let release!: () => void;
@@ -64,6 +67,17 @@ it('executes an admitted job after expiry and closes the staged media host', asy
   let videoUrl = '';
   vi.mocked(selectComposition).mockImplementation(async (options) => {
     videoUrl = String(options.inputProps?.videoUrl);
+    const origin = new URL(options.serveUrl).origin;
+    expect(new URL(videoUrl).origin).toBe(origin);
+    const frameUrl = String(options.inputProps?.frameUrl);
+    expect(new URL(frameUrl).origin).toBe(origin);
+    const policy = (await fetch(options.serveUrl)).headers.get('content-security-policy');
+    expect(policy).toContain("connect-src 'self';");
+    expect(policy).toContain("img-src 'self' blob: data:;");
+    expect((await fetch(origin + '/source')).status).toBe(404);
+    expect((await fetch(origin + '/proxy')).status).toBe(404);
+    expect((await fetch(frameUrl + '/0?src=unadmitted')).status).toBe(404);
+    expect((await fetch(frameUrl + '/0.1')).status).toBe(404);
     const head = await fetch(videoUrl, { method: 'HEAD' });
     expect(head.headers.get('content-length')).toBe(String(bytes.length));
     const range = await fetch(videoUrl, { headers: { range: 'bytes=0-2' } });

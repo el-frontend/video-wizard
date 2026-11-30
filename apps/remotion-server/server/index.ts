@@ -1,6 +1,6 @@
 import { serviceKey } from '@workspace/service-auth';
 import { rendererApp } from './renderer-app.js';
-import { hostRenderBundle, bundlePublicPath } from './render-bundle-host.js';
+import { bundlePublicPath } from './render-bundle-host.js';
 import { bundle } from '@remotion/bundler';
 import { ensureBrowser } from '@remotion/renderer';
 import fs from 'node:fs';
@@ -28,23 +28,21 @@ async function main() {
 
   // Bundle Remotion compositions or use pre-bundled URL
   let remotionBundleUrl: string;
-  let closeBundle: (() => void) | undefined;
 
   if (REMOTION_SERVE_URL) {
     console.info('Using the configured Remotion bundle.');
-    remotionBundleUrl = REMOTION_SERVE_URL;
+    remotionBundleUrl = /^https?:\/\//i.test(REMOTION_SERVE_URL)
+      ? REMOTION_SERVE_URL
+      : path.resolve(REMOTION_SERVE_URL);
   } else {
     console.info('📦 Bundling Remotion compositions...');
-    const directory = await bundle({
+    remotionBundleUrl = await bundle({
       publicPath: bundlePublicPath,
       entryPoint: path.resolve('../../packages/remotion-compositions/src/entry.ts'),
       onProgress(progress) {
         console.info(`Bundling progress: ${progress}%`);
       },
     });
-    const host = await hostRenderBundle(directory);
-    remotionBundleUrl = host.url;
-    closeBundle = host.close;
   }
 
   // Setup Express app
@@ -64,7 +62,6 @@ async function main() {
     console.info(`📹 Ready to accept render jobs at http://localhost:${PORT}/renders`);
   });
   const shutdown = () => {
-    closeBundle?.();
     server.close();
     void closeStudio().catch(() => console.error('Studio renderer shutdown failed.'));
   };

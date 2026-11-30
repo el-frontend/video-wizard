@@ -1,4 +1,13 @@
-import { AbsoluteFill, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
+import {
+  AbsoluteFill,
+  Audio,
+  cancelRender,
+  Img,
+  OffthreadVideo,
+  Sequence,
+  useCurrentFrame,
+  useVideoConfig,
+} from 'remotion';
 import type { VideoCompositionProps } from '../types';
 import { CaptionOverlay } from './CaptionOverlay';
 
@@ -10,9 +19,15 @@ import { CaptionOverlay } from './CaptionOverlay';
  * 2. Caption overlay layer (synchronized subtitles)
  */
 export const VideoComposition: React.FC<
-  VideoCompositionProps & { captionOffsetSeconds?: number }
+  VideoCompositionProps & {
+    captionOffsetSeconds?: number;
+    frameUrl?: string;
+    sourceHasAudio?: boolean;
+  }
 > = ({
   videoUrl,
+  frameUrl,
+  sourceHasAudio,
   subtitles,
   captionOffsetSeconds,
   template,
@@ -21,36 +36,31 @@ export const VideoComposition: React.FC<
   brandKit,
 }) => {
   const frame = useCurrentFrame();
-  const { fps, width, height } = useVideoConfig();
+  const { fps } = useVideoConfig();
 
   // Calculate current time in seconds
   const currentTime = frame / fps;
 
-  // Debug log on first frame
-  if (frame === 0) {
-    console.log('[VideoComposition] Initialized with:', {
-      videoUrl,
-      subtitleCount: subtitles.length,
-      template,
-      language,
-      compositionDimensions: { width, height },
-      totalDuration: subtitles.length > 0 ? subtitles[subtitles.length - 1].end : 0,
-    });
-  }
+  const videoStyle = { width: '100%', height: '100%', objectFit: 'cover' as const };
 
   return (
     <AbsoluteFill style={{ backgroundColor }}>
       {/* Layer 1: Video Background */}
       <Sequence from={0}>
         <AbsoluteFill>
-          <OffthreadVideo
-            src={videoUrl}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover', // Cover maintains aspect ratio and fills the frame
-            }}
-          />
+          {frameUrl ? (
+            <>
+              <Img
+                src={frameUrl + '/' + currentTime}
+                style={videoStyle}
+                maxRetries={0}
+                onError={() => cancelRender(Error('No se pudo decodificar el fotograma.'))}
+              />
+              {sourceHasAudio !== false && <Audio src={videoUrl} />}
+            </>
+          ) : (
+            <OffthreadVideo src={videoUrl} style={videoStyle} />
+          )}
         </AbsoluteFill>
       </Sequence>
 
