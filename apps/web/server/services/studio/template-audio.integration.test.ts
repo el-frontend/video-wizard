@@ -1,9 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { openStudioTestDb } from '@/test/studio-db';
 import { AssetService } from './asset-service';
 import { LibraryService } from './library-service';
@@ -16,6 +17,8 @@ it('reopens audio slot instances with take provenance only for the original reco
   const fixture = await openStudioTestDb();
   const dir = await mkdtemp(join(tmpdir(), 'studio-template-audio-'));
   try {
+    vi.stubEnv('STUDIO_DATA_DIR', dir);
+    vi.doMock('@/server/db', () => ({ db: fixture.db }));
     const owner = await fixture.createOwner();
     const assets = new AssetService(fixture.db, dir);
     const projects = new ProjectService(fixture.db);
@@ -112,18 +115,51 @@ it('reopens audio slot instances with take provenance only for the original reco
           : []
       );
       expect(document.scenes[0]!.durationMs).toBe(4000);
-      return document.scenes[0]!.layers.find((layer) => layer.type === 'audio')!;
+      return reopened;
     }
-    const changed = await reopen({ voz: replacement.id });
+    const instance = await reopen({ voz: replacement.id });
+    const changed = instance.document.scenes[0]!.layers.find((layer) => layer.type === 'audio')!;
     expect(changed).toMatchObject({ ...timing, assetId: replacement.id });
     expect(changed.take).toBeUndefined();
-    expect(await reopen({})).toMatchObject({ ...timing, assetId: original.id, take });
-    expect(await reopen({ voz: original.id })).toMatchObject({
+    expect((await reopen({})).document.scenes[0]!.layers[0]).toMatchObject({
       ...timing,
       assetId: original.id,
       take,
     });
+    expect((await reopen({ voz: original.id })).document.scenes[0]!.layers[0]).toMatchObject({
+      ...timing,
+      assetId: original.id,
+      take,
+    });
+
+    const remote = await projects.save(owner, instance.document.id, {
+      baseRevision: instance.revision,
+      document: { ...instance.document, title: 'Edición remota' },
+    });
+    const local = {
+      baseRevision: instance.revision,
+      document: { ...instance.document, title: 'Edición local' },
+    };
+    await expect(projects.save(owner, instance.document.id, local)).rejects.toMatchObject({
+      current: remote,
+    });
+    const copy = await projects.copyDraft(owner, instance.document.id, local);
+    const rescued = await projects.get(owner, copy.document.id);
+    expect(copy.document.id).not.toBe(instance.document.id);
+    expect(rescued.document).toEqual({ ...local.document, id: copy.document.id });
+    expect((await projects.get(owner, instance.document.id)).revision).toBe(remote.revision);
+    const { exportsService } = await import('./export-service');
+    await expect(
+      exportsService.enqueue(owner, rescued.document.id, {
+        baseRevision: rescued.revision,
+        idempotencyKey: randomUUID(),
+      })
+    ).rejects.toThrow(
+      'El tramo de la capa «' + changed.id + '» supera la duración medida del recurso.'
+    );
   } finally {
+    vi.doUnmock('@/server/db');
+    vi.unstubAllEnvs();
     await fixture.close();
     await rm(dir, { recursive: true, force: true });
   }
