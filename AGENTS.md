@@ -24,6 +24,9 @@ Install the pinned dependencies from the repository root with `pnpm install --fr
 2. **Preserve editable copies when switching engines.** In the Studio copy and export flows, retain pinned library references so users can replace incompatible items in the Designer. Surface incompatible references through export validation before rendering. Rejecting the copy would remove the editing path users need to resolve them.
 3. **Verify the saved revision before rendering.** For Studio export changes, check that the queued job refers to the owner's saved revision. The worker must render the requested snapshot even if the project is edited after the job is queued.
 4. **Keep business decisions in services.** In web API routes, handle the request and response, and delegate validation and workflow decisions to the corresponding service. Studio entry points should share the same ownership and revision checks.
+5. **Verify literal text and styling separately in WebVTT round trips.** When changing a WebVTT importer or exporter, check a cue containing escaped literal characters and a cue containing real WebVTT styling. Check the decoded text and timing for the first and the preserved styling for the second. The same angle brackets can have different meanings.
+
+For ticket-to-PR work, follow the [review gates](docs/verification/qodo-review-workflow.md#review-gates) before requesting merge.
 
 ### Main Features
 
