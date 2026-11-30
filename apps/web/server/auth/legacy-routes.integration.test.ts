@@ -165,11 +165,18 @@ it('queues a legacy clip for the authenticated owner and its exact source interv
   const response = await clip(request(input));
   expect(response.status).toBe(202);
   const { data } = await response.json();
-  expect(await jobHistoryService.getById(data.jobId, owner)).toMatchObject({
-    type: 'clip_creation',
-    userId: owner,
-    inputData: input,
-  });
+  try {
+    expect(await jobHistoryService.getById(data.jobId, owner)).toMatchObject({
+      type: 'clip_creation',
+      userId: owner,
+      inputData: input,
+    });
+  } finally {
+    await fixture.pool.query('DELETE FROM jobs WHERE id = $1 AND user_id = $2', [
+      data.jobId,
+      owner,
+    ]);
+  }
 });
 
 it('otherOwnerPathOrJobCannotBeProcessed', async () => {
