@@ -15,10 +15,17 @@ export const bundlePublicPath = '/studio-build/';
 /** Remotion's directory server binds all interfaces. Only its export browser needs these bytes. */
 async function mountRenderBundle(app: express.Express, directory: string) {
   const mount = '/' + randomBytes(24).toString('hex') + '/';
-  const html = (await readFile(join(directory, 'index.html'), 'utf8')).replaceAll(
-    bundlePublicPath,
-    mount
-  );
+  const index = await readFile(join(directory, 'index.html'), 'utf8');
+  // A prebuilt Remotion bundle defaults to /. Rebase its local entry and public-file
+  // metadata before hashing the inline scripts, keeping every file inside this mount.
+  const html = index
+    .replaceAll(bundlePublicPath, mount)
+    .replace(/((?:src|href)=")\/(bundle\.js|favicon\.ico)"/g, `$1${mount}$2"`)
+    .replace('window.remotion_publicPath = "/";', `window.remotion_publicPath = "${mount}";`)
+    .replace(
+      /((?:window\.remotion_(?:staticBase|publicFolderExists) = |"src":)")\/public(?=[/"])/g,
+      `$1${mount}public`
+    );
   const hashes = Array.from(
     html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi),
     (m) => "'sha256-" + createHash('sha256').update(m[1]!).digest('base64') + "'"
