@@ -1,3 +1,4 @@
+import { CaptionCueSchema } from '@workspace/video-project';
 import { expect, it } from 'vitest';
 import { parseCaptionFile, serializeCaptionFile } from './caption-files';
 
@@ -50,6 +51,7 @@ it('decodes WebVTT text escapes once and keeps both cue intervals', () => {
       startMs: 59875,
       endMs: 60125,
       text: '¿Qué significa <b> &amp; -->?',
+      vttSourceText: '¿Qué significa &lt;b&gt; &amp;amp; --&gt;?',
     },
     { id: expect.any(String), startMs: 60250, endMs: 61500, text: 'Segunda línea' },
   ]);
@@ -58,7 +60,11 @@ it('decodes WebVTT text escapes once and keeps both cue intervals', () => {
 it.each(['srt', 'vtt'] as const)('round trips literal escape names in %s', (format) => {
   const cue = { id: 'a', startMs: 59875, endMs: 60125, text: '¿Qué significa &amp; <b>?' };
   expect(parseCaptionFile(serializeCaptionFile([cue], format), format)).toEqual([
-    { ...cue, id: expect.any(String) },
+    {
+      ...cue,
+      id: expect.any(String),
+      ...(format === 'vtt' ? { vttSourceText: '¿Qué significa &amp;amp; &lt;b&gt;?' } : {}),
+    },
   ]);
 });
 
@@ -66,5 +72,24 @@ it('preserves italic markup and escaped literal text in an imported WebVTT cue',
   const file = 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\n<i>Hola</i> &lt;b&gt;\n';
   const imported = parseCaptionFile(file, 'vtt');
   expect(imported[0]?.text).toBe('<i>Hola</i> <b>');
-  expect(serializeCaptionFile(imported, 'vtt')).toBe(file);
+  const saved = imported.map((cue) => CaptionCueSchema.parse(JSON.parse(JSON.stringify(cue))));
+  expect(serializeCaptionFile(saved, 'vtt')).toBe(file);
+});
+
+it('keeps older styled cues exportable and never reuses an edited cue source', () => {
+  const original = { id: 'old', startMs: 1000, endMs: 2000, text: '<u>Hola</u>' };
+  expect(serializeCaptionFile([original], 'vtt')).toContain('\n<u>Hola</u>\n');
+  const edited = { ...original, text: '<b>Literal</b>', vttSourceText: '<u>Hola</u>' };
+  expect(serializeCaptionFile([edited], 'vtt')).toContain('\n&lt;b&gt;Literal&lt;/b&gt;\n');
+});
+
+it('does not reuse source text that can be parsed as another WebVTT block', () => {
+  const cue = {
+    id: 'a',
+    startMs: 1000,
+    endMs: 2000,
+    text: 'A --> B',
+    vttSourceText: 'A --> B',
+  };
+  expect(serializeCaptionFile([cue], 'vtt')).toContain('\nA --&gt; B\n');
 });

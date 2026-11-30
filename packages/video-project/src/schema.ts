@@ -23,6 +23,7 @@ export const CaptionCueSchema = z
     id: IdSchema,
     text: z.string(),
     words: z.array(CaptionWordSchema).optional(),
+    vttSourceText: z.string().optional(),
   })
   .refine(nonemptyRange, rangeIssue);
 // New caption input requires usable alignment. Historical drafts keep their original schema.
