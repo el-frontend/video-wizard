@@ -152,6 +152,26 @@ function request(body: unknown, identity = cookie) {
   });
 }
 
+it('queues a legacy clip for the authenticated owner and its exact source interval', async () => {
+  const { POST: clip } = await import('@/app/api/create-clip/route');
+  const { jobHistoryService } = await import('@/server/services/job-history-service');
+  const input = {
+    sourceAssetId: sourceId,
+    startMs: 0,
+    endMs: 600,
+    crop_mode: 'static',
+    aspect_ratio: '1:1',
+  };
+  const response = await clip(request(input));
+  expect(response.status).toBe(202);
+  const { data } = await response.json();
+  expect(await jobHistoryService.getById(data.jobId, owner)).toMatchObject({
+    type: 'clip_creation',
+    userId: owner,
+    inputData: input,
+  });
+});
+
 it('otherOwnerPathOrJobCannotBeProcessed', async () => {
   const { POST: transcribe } = await import('@/app/api/transcribe/route');
   const { POST: render } = await import('@/app/api/render-with-subtitles/route');

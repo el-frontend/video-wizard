@@ -25,7 +25,7 @@ test('imports a registered episode into its native preview, selects captions and
   await expect
     .poll(() => page.locator('html').getAttribute('data-time').then(Number))
     .toBeGreaterThan(250);
-  await verifyPausedSeek(page, 3000, 30);
+  await verifyPausedSeek(page, 'hyperframes', 'Subtítulo técnico');
   await page.getByRole('button', { name: /Primera escena.*Z/ }).click();
   await expect(page.getByRole('heading', { name: 'Inspector de capa' })).toBeVisible();
   await page.getByRole('button', { name: /Subtítulos.*Z/ }).click();
