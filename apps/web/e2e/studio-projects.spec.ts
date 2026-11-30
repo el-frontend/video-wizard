@@ -38,3 +38,49 @@ test('recovers a local draft after reload, compares the remote head, saves a sep
   await expect(page.getByLabel('Título del proyecto')).toHaveValue('Edición inicial');
   expect((await api<ProjectRecord>(page, path)).revision).not.toBe(p.revision);
 });
+
+test('acorta una escena vacía y conserva su capa ajustada al guardar y reabrir', async ({
+  studio: page,
+}) => {
+  const blank = await api<ProjectRecord>(page, '/api/studio/projects', 'POST', {
+    engine: 'remotion',
+    title: 'Duración de montaje',
+  });
+  const path = '/api/studio/projects/' + blank.document.id;
+  await page.goto(process.env.STUDIO_E2E_URL + '/designer/' + blank.document.id);
+  await page.getByRole('button', { name: 'Añadir escena' }).click();
+  await page.getByText('Duración de la escena', { exact: true }).click();
+  const field = page.getByLabel('Duración propuesta (ms)');
+  await expect(field).toHaveValue('5000');
+  await field.fill('3000');
+  await field.press('Enter');
+  await page.getByRole('button', { name: 'Aplicar duración' }).click();
+  await expect
+    .poll(async () => (await api<ProjectRecord>(page, path)).document.durationMs)
+    .toBe(3000);
+  await page.reload();
+  await page.getByText('Duración de la escena', { exact: true }).click();
+  await expect(field).toHaveValue('3000');
+  await page.getByRole('button', { name: 'Añadir título' }).click();
+  await field.fill('2000');
+  await field.press('Enter');
+  await expect(page.getByRole('alert').filter({ hasText: 'capa 1' })).toContainText('fin 3000 ms');
+  await page
+    .getByRole('region', { name: 'Capas de la escena' })
+    .getByRole('button', { name: /Título.*Z/ })
+    .click();
+  const end = page.getByLabel('Fin (ms)', { exact: true });
+  await end.fill('1900');
+  await end.press('Enter');
+  await page.getByRole('button', { name: 'Aplicar duración' }).click();
+  await expect
+    .poll(async () => (await api<ProjectRecord>(page, path)).document.durationMs)
+    .toBe(2000);
+  await page.reload();
+  await page.getByText('Duración de la escena', { exact: true }).click();
+  await expect(field).toHaveValue('2000');
+  expect((await api<ProjectRecord>(page, path)).document.scenes[0]).toMatchObject({
+    durationMs: 2000,
+    layers: [{ type: 'text', text: 'Título', startMs: 0, endMs: 1900, endAnchor: 'fixed' }],
+  });
+});
