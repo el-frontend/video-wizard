@@ -136,11 +136,12 @@ export const makeRenderQueue = ({
       const outputLocation = path.join(rendersDir, id + '.mp4');
       let media: Awaited<ReturnType<typeof hostOwnedMedia>> | undefined;
       try {
-        media = await hostOwnedMedia(data.ownerId, data.admission, abort.signal);
+        media = await hostOwnedMedia(data.ownerId, data.admission, abort.signal, serveUrl);
         abort.signal.throwIfAborted();
         await encode(
           {
-            serveUrl,
+            serveUrl: media.serveUrl,
+            port: media.port,
             inputProps: media.inputProps,
             offthreadVideoCacheSizeInBytes: OFFTHREAD_VIDEO_CACHE_BYTES,
             timeoutInMilliseconds: RENDER_TIMEOUT_MS,

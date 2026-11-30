@@ -10,7 +10,7 @@ import { ensureBrowser } from '@remotion/renderer';
 import { mkdtemp, copyFile, mkdir, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { assetPath, fileHash } from '@workspace/render-contract/storage';
-import { hostRenderBundle, bundlePublicPath } from './server/render-bundle-host.js';
+import { bundlePublicPath } from './server/render-bundle-host.js';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -40,8 +40,7 @@ async function main() {
     entryPoint: path.resolve('../../packages/remotion-compositions/src/entry.ts'),
     publicPath: bundlePublicPath,
   });
-  const bundleHost = await hostRenderBundle(bundleDir);
-  const queue = makeRenderQueue({ serveUrl: bundleHost.url, rendersDir });
+  const queue = makeRenderQueue({ serveUrl: bundleDir, rendersDir });
   const jobIds = Array.from({ length: JOB_COUNT }, () =>
     queue.createJob({
       ownerId,
@@ -97,7 +96,6 @@ async function main() {
   console.log(`respected limit:   ${bounded ? 'PASS' : 'FAIL'}`);
   console.log(`ran in parallel:   ${parallel ? 'PASS' : 'FAIL'}`);
 
-  bundleHost.close();
   await rm(directory, { recursive: true, force: true });
   process.exit(drained && bounded && parallel ? 0 : 1);
 }

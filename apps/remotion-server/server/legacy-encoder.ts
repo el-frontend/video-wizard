@@ -4,6 +4,7 @@ import { makeCancelSignal, renderMedia, selectComposition } from '@remotion/rend
 
 interface EncodeRequest {
   serveUrl: string;
+  port?: number;
   inputProps: Record<string, unknown>;
   outputLocation: string;
   offthreadVideoCacheSizeInBytes: number;
