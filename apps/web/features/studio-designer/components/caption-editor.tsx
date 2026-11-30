@@ -161,6 +161,18 @@ function CueForm({
   );
 }
 
+function captionFilename(headline: string | undefined, format: 'srt' | 'vtt') {
+  const basename = headline
+    ?.replace(/[<>:"/\\|?*\p{Cc}\s]+/gu, ' ')
+    .replace(/^[. ]+|[. ]+$/g, '')
+    .replace(/^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?= *\.|$)/i, '_$&');
+  const extension = '.' + format;
+  const name = basename || 'subtitulos';
+  const buffer = new Uint8Array(255 - extension.length);
+  const { read } = new TextEncoder().encodeInto(name, buffer);
+  return name.slice(0, read).replace(/[. ]+$/g, '') + extension;
+}
+
 export function CaptionEditor({
   scene,
   layer,
@@ -247,17 +259,13 @@ export function CaptionEditor({
   }
   function download(format: 'srt' | 'vtt') {
     try {
-      const filename = scene.editorial?.headline
-        ?.replace(/[<>:"/\\|?*\p{Cc}\s]+/gu, ' ')
-        .replace(/^[. ]+|[. ]+$/g, '')
-        .replace(/^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?= *\.|$)/i, '_$&');
       const blob = new Blob([serializeCaptionFile(cues, format)], {
         type: format === 'srt' ? 'application/x-subrip' : 'text/vtt',
       });
       const url = URL.createObjectURL(blob),
         link = document.createElement('a');
       link.href = url;
-      link.download = (filename || 'subtitulos') + '.' + format;
+      link.download = captionFilename(scene.editorial?.headline, format);
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setMessage('');

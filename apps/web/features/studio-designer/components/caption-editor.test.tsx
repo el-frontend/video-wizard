@@ -163,3 +163,10 @@ it.each([
 ] as const)('uses $filename for the headline $headline', async ({ format, headline, filename }) => {
   expect((await downloadCaption(format, headline)).filename).toBe(filename);
 });
+
+it('keeps long Unicode filenames within 255 bytes including the extension', async () => {
+  const { filename } = await downloadCaption('VTT', 'Café '.repeat(70));
+  expect(filename).toMatch(/^Café .+\.vtt$/u);
+  expect(new TextEncoder().encode(filename).length).toBeLessThanOrEqual(255);
+  expect(filename).not.toContain('\uFFFD');
+});
