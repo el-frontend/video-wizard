@@ -1,6 +1,25 @@
 # Aceptación del estudio local
 
-**Remotion y HyperFrames exportaron sendos videos de 4,6 segundos y en ambos la voz empezó a los 200 ms programados.** El recorrido de subtítulos también produjo un MP4 autenticado con imagen y audio. El código del renderer revisado llega a `9b39894`. Los resultados proceden de instalaciones aisladas. El operador eligió continuar con Codex mientras Claude devuelve `oauth_org_not_allowed`. El recorrido real de Claude y la instalación diaria siguen pendientes.
+**La instalación diaria quedó verificada el 30 de noviembre de 2026.** Se abrió el episodio importado en el Diseñador y el worker local publicó un MP4 descargable por cada motor.
+
+En las pruebas aisladas, Remotion y HyperFrames exportaron sendos videos de 4,6 segundos con la voz a los 200 ms programados. El recorrido de subtítulos también produjo un MP4 autenticado con imagen y audio. Esa revisión del renderer llega a `9b39894`. El operador eligió continuar con Codex mientras Claude devuelve `oauth_org_not_allowed`. El recorrido real de Claude sigue pendiente.
+
+## Instalación diaria · 2026-11-30
+
+Web ejecutó el build de producción de `83b4fbe` con 33 rutas. El renderer se construyó desde `56401f1`, con la imagen `sha256:89931d580bca568bbb93dd646180fb6e02bc1a648b05167e76c478cdc8586ec6`. Los cambios posteriores al build del renderer se limitaron a web, pruebas y documentación. Web, Python y renderer respondieron HTTP 200. El worker arrancó con concurrencia 2.
+
+Se verificó una copia de seguridad de PostgreSQL en formato custom, se aplicaron las migraciones y se comprobó que conservaron las identidades y la propiedad de los datos existentes. Dos ejecuciones del seed conservaron la misma cuenta demo. Se conservaron las credenciales existentes y se configuró el registro de fuentes persistente fuera del repositorio. El recorrido con Better Auth verificó el inicio de sesión, la página privada y el cierre de sesión con vistas de 800 y 1280 px.
+
+El renderer con UID 0 recibió `EROFS` al intentar escribir en el volumen de recursos de solo lectura. El volumen de staging permitió escrituras y tenía alrededor de 87 GiB libres. Se comprobó el renombrado de entrada a publicación en el mismo sistema de archivos y se retiró la sonda.
+
+Se importó el episodio de noticias con seis escenas en HyperFrames. La vista previa del Diseñador quedó lista, su línea de tiempo avanzó y la revisión importada siguió intacta. En dos proyectos técnicos nuevos, la descarga autenticada entregó los manifiestos de la revisión guardada y los MP4 que publicó el worker. Ambos videos son mudos, duran 2000 ms y miden 640 × 360 a 25 fps. FFmpeg decodificó los 50 cuadros de cada archivo y verificó que las dos escenas eran visualmente distintas.
+
+| Motor       | SHA-256 del MP4                                                    |
+| ----------- | ------------------------------------------------------------------ |
+| Remotion    | `c682d0559b21ac69b5adee3222c4a94fc4b16865e54b592c65522bdceda2c229` |
+| HyperFrames | `dbc572f386ef96768ce87ee5611a2736c229df4f129822a9df973b17bc636dfb` |
+
+La revisión técnica final de `83b4fbe` aprobó el cierre de cuatro observaciones importantes, una menor nueva y la regresión de recuperación del borrador. Las quince observaciones menores heredadas figuran al final de este informe. [Instalación y permisos de volúmenes](../DOCKER_SETUP.md) · [Autenticación y arranque en Mac](../authentication.md) · [Decisiones](studio-decisions.md).
 
 ## Los cuatro recorridos
 
@@ -67,8 +86,6 @@ El doctor comprueba HTTP de Web, Python y renderer y muestra las versiones insta
 Desde `apps/web` se ejecutan `pnpm typecheck`, `pnpm test:e2e` y `pnpm test --mode journey test/auth-journey.test.mjs`. Playwright prepara su build con `pnpm build`, su renderer, sus puertos y su esquema en una base cuyo nombre termina en `_test`. El recorrido de exportación necesita la toma aprobada y sus JSON de referencia en `STUDIO_QA_VOICE_DIR`. El recorrido de noticias necesita la fuente original bajo `STUDIO_DEMO_ROOT`; en el checkout anidado se reconoce la raíz original. Una ausencia se informa como fallo. Los artefactos privados permanecen fuera de Git. Para repetir el caso de cada motor se puede usar `pnpm test:e2e studio-exports.spec.ts -g 'remotion publica'` o `-g 'hyperframes publica'`.
 
 La suite general completó diez paquetes. El primer recorrido completo de navegador aprobó diez de doce casos. Tras corregir los fixtures de estilo y contraste, pasaron estilo, HyperFrames, propuesta con recibo e inspector y demo de tres estilos. El caso de Remotion pasó en 16 s sobre las fuentes de `f412470`. El recorrido de autenticación pasó en 272,53 s con un build nuevo de Next de 33 rutas. El doctor confirmó disponibles los tres servicios. La prueba dedicada de importación pasó en 1,33 s usando su propio esquema. [Regresión de autenticación y medios](../../apps/web/test/auth-journey.test.mjs) · [Prueba de importación](../../apps/web/server/services/studio/motion-demo.acceptance.test.ts).
-
-Para instalar la revisión en el entorno diario hay que verificar el backup, aplicar las migraciones, construir el build y la imagen y comprobar un recorrido autenticado. [Instalación y permisos de volúmenes](../DOCKER_SETUP.md) · [Autenticación y arranque en Mac](../authentication.md) · [Decisiones](studio-decisions.md).
 
 ## Disposición de observaciones anteriores
 
