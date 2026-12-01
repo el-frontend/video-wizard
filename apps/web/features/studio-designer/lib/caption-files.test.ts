@@ -1,6 +1,26 @@
-import { CaptionCueSchema } from '@workspace/video-project';
+import {
+  applyCommand,
+  CaptionCueSchema,
+  ProjectDraftSchema,
+  type CaptionCue,
+} from '@workspace/video-project';
+import { exampleProject } from '@workspace/video-project/fixtures';
 import { expect, it } from 'vitest';
+import { editCaptions } from './caption-editing';
 import { parseCaptionFile, serializeCaptionFile } from './caption-files';
+
+function savedCues(cues: CaptionCue[]) {
+  const project = applyCommand(exampleProject(), {
+    type: 'set-captions',
+    sceneId: 'intro',
+    layerId: 'captions',
+    cues,
+  });
+  const saved = ProjectDraftSchema.parse(JSON.parse(JSON.stringify(project)));
+  const layer = saved.scenes[0]?.layers.find((item) => item.type === 'captions');
+  if (!layer) throw new Error('Missing saved captions');
+  return layer.cues;
+}
 
 it.each(['srt', 'vtt'] as const)(
   'round trips integer milliseconds and multiline Spanish in %s',
@@ -63,9 +83,75 @@ it.each(['srt', 'vtt'] as const)('round trips literal escape names in %s', (form
     {
       ...cue,
       id: expect.any(String),
-      ...(format === 'vtt' ? { vttSourceText: '¿Qué significa &amp;amp; &lt;b&gt;?' } : {}),
+      vttSourceText: '¿Qué significa &amp;amp; &lt;b&gt;?',
     },
   ]);
+});
+
+it('exports SRT cue text literally in WebVTT without changing its SRT or timing', () => {
+  const file = '1\n00:00:59,875 --> 00:01:00,125\n<u>Hola</u> <00:01:00.000>\n';
+  const cues = parseCaptionFile(file, 'srt');
+  const vtt = serializeCaptionFile(cues, 'vtt');
+  expect(vtt).toBe(
+    'WEBVTT\n\n1\n00:00:59.875 --> 00:01:00.125\n&lt;u&gt;Hola&lt;/u&gt; &lt;00:01:00.000&gt;\n'
+  );
+  expect(parseCaptionFile(vtt, 'vtt')[0]).toMatchObject({
+    startMs: 59_875,
+    endMs: 60_125,
+    text: '<u>Hola</u> <00:01:00.000>',
+  });
+  expect(serializeCaptionFile(cues, 'srt')).toBe(file);
+});
+
+it('exports a newly authored cue as literal text after saving and reopening the project', () => {
+  const cue = { id: 'new', startMs: 875, endMs: 2125, text: '<b>Hola</b> <00:00:01.000>' };
+  const cues = savedCues(editCaptions([], { type: 'add', cue }));
+  expect(serializeCaptionFile(cues, 'vtt')).toBe(
+    'WEBVTT\n\n1\n00:00:00.875 --> 00:00:02.125\n&lt;b&gt;Hola&lt;/b&gt; &lt;00:00:01.000&gt;\n'
+  );
+});
+
+it('preserves old saved styling until the author replaces the cue text', () => {
+  const old = { id: 'old', startMs: 1000, endMs: 2000, text: '<u>Hola</u>' };
+  const saved = savedCues([old]);
+  const retimed = editCaptions(saved, {
+    type: 'update',
+    id: old.id,
+    patch: { startMs: 875 },
+  });
+  expect(serializeCaptionFile(retimed, 'vtt')).toBe(
+    'WEBVTT\n\n1\n00:00:00.875 --> 00:00:02.000\n<u>Hola</u>\n'
+  );
+
+  const edited = editCaptions(retimed, {
+    type: 'update',
+    id: old.id,
+    patch: { text: '<b>Literal</b>' },
+  });
+  expect(serializeCaptionFile(savedCues(edited), 'vtt')).toContain(
+    '\n&lt;b&gt;Literal&lt;/b&gt;\n'
+  );
+});
+
+it('escapes newly composed cue text after splitting or merging legacy cues', () => {
+  const cue = { id: 'old', startMs: 0, endMs: 2000, text: '<u>Hola</u> fin' };
+  const halves = editCaptions([cue], {
+    type: 'split',
+    id: cue.id,
+    newId: 'right',
+    atMs: 1000,
+    textIndex: '<u>Hola</u>'.length,
+  });
+  expect(serializeCaptionFile(halves, 'vtt')).toContain('\n&lt;u&gt;Hola&lt;/u&gt;\n');
+
+  const merged = editCaptions(
+    [
+      { ...cue, text: '<u>Hola', endMs: 1000 },
+      { id: 'right', text: 'mundo</u>', startMs: 1000, endMs: 2000 },
+    ],
+    { type: 'merge', id: cue.id }
+  );
+  expect(serializeCaptionFile(merged, 'vtt')).toContain('\n&lt;u&gt;Hola mundo&lt;/u&gt;\n');
 });
 
 it('preserves italic markup and escaped literal text in an imported WebVTT cue', () => {
