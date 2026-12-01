@@ -82,7 +82,10 @@ export const PlaybackVariantSchema = z
     sourceStartMs: MillisecondsSchema,
     sourceEndMs: MillisecondsSchema,
   })
-  .refine((v) => v.sourceStartMs < v.sourceEndMs);
+  .refine((variant) => variant.sourceStartMs < variant.sourceEndMs, {
+    ...rangeIssue,
+    path: ['sourceEndMs'],
+  });
 export type PlaybackVariant = z.infer<typeof PlaybackVariantSchema>;
 export const LayerSchema = z
   .discriminatedUnion('type', [
