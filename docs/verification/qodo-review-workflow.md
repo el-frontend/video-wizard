@@ -35,7 +35,13 @@ flowchart TD
   M -- No --> Q[Check the Qodo approved label for the reviewed commit]
   P --> L[Maintainer checks evidence and decides approval and merge]
   Q --> L
+  L -- Merge --> MAIN[Changes reach main]
+  MAIN -- Day 16 baseline --> AS[Arnica runs a scan of main]
+  AS --> AT[Maintainer inspects findings in the Arnica dashboard]
+  AT -- Follow-up needed --> A
 ```
+
+The Day 16 Arnica run was a scan-only baseline of `video-wizard#main` after the repository moved to `elfrontend-org`. Arnica completed SAST at 8:35:44 p.m. New York time on November 30, 2026, and reported 23 findings. Triage is done in **Risks → Code**. The existing CI, Qodo review, and human approval gates still apply.
 
 ## Example from Video Wizard
 
