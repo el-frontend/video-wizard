@@ -1,6 +1,6 @@
 import type { CaptionCue } from '@workspace/video-project';
 import { decodeWebVttText, escapeWebVttText } from '@/lib/webvtt-text';
-import { checkCue } from './caption-editing';
+import { checkCue, withLiteralWebVttText } from './caption-editing';
 
 type Format = 'srt' | 'vtt';
 const webVttTag = /<\/?(?:b|i|u|ruby|rt|c|v|lang)(?=[.\t >])[^<>\r\n]*>/u;
@@ -76,7 +76,7 @@ export function parseCaptionFile(text: string, format: Format): CaptionCue[] {
         : {}),
     };
     checkCue(cue);
-    cues.push(cue);
+    cues.push(format === 'srt' ? withLiteralWebVttText(cue) : cue);
   }
   if (!cues.length) throw new RangeError('El archivo debe contener al menos un subtítulo.');
   return cues;

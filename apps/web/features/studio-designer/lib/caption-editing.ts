@@ -1,4 +1,5 @@
 import { CaptionInputSchema, type CaptionCue, type CaptionWord } from '@workspace/video-project';
+import { escapeWebVttText } from '@/lib/webvtt-text';
 
 export type CaptionEdit =
   | { type: 'add'; cue: CaptionCue }
@@ -9,6 +10,12 @@ export type CaptionEdit =
 export function checkCue(cue: CaptionCue) {
   if (!CaptionInputSchema.safeParse(cue).success)
     throw new RangeError('Comprueba el texto, el intervalo y los tiempos de las palabras.');
+}
+
+export function withLiteralWebVttText(cue: CaptionCue): CaptionCue {
+  const escaped = escapeWebVttText(cue.text);
+  // Keep an explicit WebVTT payload when plain text contains syntax characters.
+  return { ...cue, vttSourceText: escaped === cue.text ? undefined : escaped };
 }
 
 function literalCaptionText(text: string) {
@@ -85,7 +92,7 @@ export function editCaptions(cues: CaptionCue[], edit: CaptionEdit): CaptionCue[
     checkCue(edit.cue);
     if (next.some((cue) => cue.id === edit.cue.id))
       throw new RangeError('El identificador de subtítulo ya existe.');
-    return [...next, edit.cue].sort((a, b) => a.startMs - b.startMs);
+    return [...next, withLiteralWebVttText(edit.cue)].sort((a, b) => a.startMs - b.startMs);
   }
   const i = next.findIndex((cue) => cue.id === edit.id),
     cue = next[i];
@@ -96,16 +103,12 @@ export function editCaptions(cues: CaptionCue[], edit: CaptionEdit): CaptionCue[
       break;
     case 'update': {
       const changed = { ...cue, ...edit.patch };
-      if (
-        changed.text === cue.text &&
-        changed.startMs === cue.startMs &&
-        changed.endMs === cue.endMs
-      )
+      const textChanged = changed.text !== cue.text;
+      if (!textChanged && changed.startMs === cue.startMs && changed.endMs === cue.endMs)
         return cues;
-      changed.words =
-        changed.text === cue.text ? sliceWords(cue, changed.startMs, changed.endMs) : undefined;
+      changed.words = textChanged ? undefined : sliceWords(cue, changed.startMs, changed.endMs);
       checkCue(changed);
-      next[i] = changed;
+      next[i] = textChanged ? withLiteralWebVttText(changed) : changed;
       break;
     }
     case 'split': {
@@ -131,7 +134,7 @@ export function editCaptions(cues: CaptionCue[], edit: CaptionEdit): CaptionCue[
         throw new RangeError('Coloca el cursor entre los dos fragmentos de texto.');
       checkCue(left);
       checkCue(right);
-      next.splice(i, 1, left, right);
+      next.splice(i, 1, withLiteralWebVttText(left), withLiteralWebVttText(right));
       break;
     }
     case 'merge': {
@@ -153,7 +156,7 @@ export function editCaptions(cues: CaptionCue[], edit: CaptionEdit): CaptionCue[
         words: words.length ? words : undefined,
       };
       checkCue(joined);
-      next.splice(i, 2, joined);
+      next.splice(i, 2, withLiteralWebVttText(joined));
       break;
     }
   }
