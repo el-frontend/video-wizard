@@ -6,6 +6,7 @@
 2. Run the tests that exercise the requested behavior and affected callers. Before committing, run Qodo local review on staged and unstaged changes with the issue and implementation decisions as context.
 3. Before requesting merge, verify that the applicable checks passed and that Qodo completed a PR review on the current head. Use Review Resolver to inspect PR findings against the issue, code, and test evidence. Follow the project's approval requirements.
 4. Resolve valid High and Medium findings across all categories. Report Low findings for maintainer judgment. After fixes, repeat affected checks and the review. Record evidence for disagreements. If a blocking finding remains, a required check or review is incomplete, or retries stop making progress, report what stopped the work and request maintainer review.
+5. Check the repository's Qodo approval workflow after review. It adds the `Qodo approved` label on the reviewed commit when there are no Medium or higher findings across all categories and finding types and no approval guard applies. Changes to `packages/video-project/src/schema.ts` go to a maintainer for direct review. The maintainer checks applicable CI, test and acceptance evidence before deciding approval and merge.
 
 ## Workflow diagram
 
@@ -29,7 +30,11 @@ flowchart TD
   J -- Correctable --> D
   J -- Blocked --> X
   J -- No --> K[Flag Low findings for the maintainer]
-  K --> L[Apply approval rules and let the maintainer decide merge]
+  K --> M{Does an approval guard apply?}
+  M -- Yes --> P[Route the protected change to a maintainer]
+  M -- No --> Q[Check the Qodo approved label for the reviewed commit]
+  P --> L[Maintainer checks evidence and decides approval and merge]
+  Q --> L
 ```
 
 ## Example from Video Wizard
