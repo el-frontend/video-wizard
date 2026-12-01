@@ -20,7 +20,8 @@ function serializeWebVttText(cue: CaptionCue): string {
     (legacyWebVttClosingTag.test(cue.text) || webVttInlineTimestamp.test(cue.text)) &&
     canReuseWebVttText(cue.text)
   ) {
-    // Older revisions stored styled cues directly in their text field.
+    // Old saves did not distinguish WebVTT markup from literal editor or SRT text.
+    // Keep their historical formatting until an import or text edit records the source.
     return cue.text;
   }
   return escapeWebVttText(cue.text);

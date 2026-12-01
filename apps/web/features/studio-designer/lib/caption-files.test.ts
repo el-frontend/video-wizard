@@ -162,10 +162,25 @@ it('preserves italic markup and escaped literal text in an imported WebVTT cue',
   expect(serializeCaptionFile(saved, 'vtt')).toBe(file);
 });
 
-it('keeps older styled cues exportable and never reuses an edited cue source', () => {
-  const original = { id: 'old', startMs: 1000, endMs: 2000, text: '<u>Hola</u>' };
-  expect(serializeCaptionFile([original], 'vtt')).toContain('\n<u>Hola</u>\n');
-  const edited = { ...original, text: '<b>Literal</b>', vttSourceText: '<u>Hola</u>' };
+it.each(['<u>Hola</u>', 'Hola <00:00:01.500>Mundo'])(
+  'keeps the historical markup interpretation of source-less saved text %s',
+  (text) => {
+    // Before source tracking, a literal SRT cue and a styled WebVTT cue saved the same text.
+    const cues = savedCues([{ id: 'old', startMs: 1000, endMs: 2000, text }]);
+    expect(serializeCaptionFile(cues, 'vtt')).toBe(
+      'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\n' + text + '\n'
+    );
+  }
+);
+
+it('never reuses a WebVTT source that differs from the saved cue text', () => {
+  const edited = {
+    id: 'old',
+    startMs: 1000,
+    endMs: 2000,
+    text: '<b>Literal</b>',
+    vttSourceText: '<u>Hola</u>',
+  };
   expect(serializeCaptionFile([edited], 'vtt')).toContain('\n&lt;b&gt;Literal&lt;/b&gt;\n');
 });
 
@@ -185,12 +200,6 @@ it('keeps inline WebVTT timestamps and escaped timestamp text distinct', () => {
   const text = 'Hola <00:00:01.000>Mundo &lt;00:00:01.500&gt;';
   const imported = parseCaptionFile(header + text + '\n', 'vtt');
   expect(serializeCaptionFile(imported, 'vtt')).toBe(header + text + '\n');
-  expect(
-    serializeCaptionFile(
-      [{ ...imported[0]!, vttSourceText: undefined, text: 'Hola <00:00:01.000>Mundo' }],
-      'vtt'
-    )
-  ).toContain('<00:00:01.000>');
 });
 
 it('decodes common WebVTT references and preserves the imported cue payload', () => {
