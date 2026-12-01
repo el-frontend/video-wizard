@@ -50,6 +50,21 @@ Configure PostgreSQL and two independent private secrets, run the migration and 
 
 Local verification uses `pnpm studio:doctor` and `pnpm studio:verify-media <mp4> <durationMs> <width> <height> <fps> audio`. The doctor reports installed versions and HTTP health. Codex actions and one ElevenLabs recording were observed through an existing conversation. Live Claude continuation remains pending organization authorization. The repository uses MIT; Remotion has separate licensing terms. [Integrated acceptance](docs/verification/studio-integral.md) · [Design decisions](docs/verification/studio-decisions.md).
 
+### Verify subtitle timing from a clean checkout
+
+Use Node.js 22.12 or newer and the pnpm version pinned in `package.json` (10.15.0).
+From the repository root, install the lockfile and run the focused component and export checks.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter web test subtitle-editor.test.tsx legacy-timing.test.ts subtitle-export.test.ts
+pnpm --filter web typecheck
+```
+
+The component fixture checks two captions one millisecond apart across a minute boundary.
+This verification runs without a database, media renderer, provider account, or environment file.
+Use the Studio setup above for the full editing and render workflow.
+
 ## Architecture
 
 ```
