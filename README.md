@@ -65,6 +65,8 @@ The component fixture checks two captions one millisecond apart across a minute 
 This verification runs without a database, media renderer, provider account, or environment file.
 Use the Studio setup above for the full editing and render workflow.
 
+For the engineering workflow and the hackathon walkthrough from requirements to merge, see [Ticket-to-PR verification](docs/verification/qodo-review-workflow.md).
+
 ## Architecture
 
 ```

@@ -26,7 +26,9 @@ Install the pinned dependencies from the repository root with `pnpm install --fr
 4. **Keep business decisions in services.** In web API routes, handle the request and response, and delegate validation and workflow decisions to the corresponding service. Studio entry points should share the same ownership and revision checks.
 5. **Verify literal text and styling separately in WebVTT round trips.** When changing a WebVTT importer or exporter, check a cue containing escaped literal characters and a cue containing real WebVTT styling. Check the decoded text and timing for the first and the preserved styling for the second. The same angle brackets can have different meanings.
 
-For ticket-to-PR work, follow the [review gates](docs/verification/qodo-review-workflow.md#review-gates) before requesting merge.
+### Development workflow
+
+Use the five phases in the [workflow guide](docs/verification/qodo-review-workflow.md#from-skills-to-evidence) when taking a change from requirements through execution. Link the issue and its acceptance criteria, record decisions that affect scope or behavior, and follow the [review gates](docs/verification/qodo-review-workflow.md#review-gates) before requesting merge.
 
 ### Main Features
 
