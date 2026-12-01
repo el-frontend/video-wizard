@@ -133,7 +133,7 @@ it('preserves old saved styling until the author replaces the cue text', () => {
   );
 });
 
-it('escapes newly composed cue text after splitting or merging legacy cues', () => {
+it('preserves legacy styling when splitting or merging cues without a source', () => {
   const cue = { id: 'old', startMs: 0, endMs: 2000, text: '<u>Hola</u> fin' };
   const halves = editCaptions([cue], {
     type: 'split',
@@ -142,7 +142,7 @@ it('escapes newly composed cue text after splitting or merging legacy cues', () 
     atMs: 1000,
     textIndex: '<u>Hola</u>'.length,
   });
-  expect(serializeCaptionFile(halves, 'vtt')).toContain('\n&lt;u&gt;Hola&lt;/u&gt;\n');
+  expect(serializeCaptionFile(halves, 'vtt')).toContain('\n<u>Hola</u>\n');
 
   const merged = editCaptions(
     [
@@ -151,8 +151,25 @@ it('escapes newly composed cue text after splitting or merging legacy cues', () 
     ],
     { type: 'merge', id: cue.id }
   );
-  expect(serializeCaptionFile(merged, 'vtt')).toContain('\n&lt;u&gt;Hola mundo&lt;/u&gt;\n');
+  expect(serializeCaptionFile(merged, 'vtt')).toContain('\n<u>Hola mundo</u>\n');
 });
+
+it.each([
+  ['srt', '1\n00:00:01,000 --> 00:00:02,000\n<u>Hola</u>', '&lt;u&gt;Hola&lt;/u&gt;'],
+  ['vtt', 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<u>Hola</u>', '<u>Hola</u>'],
+] as const)(
+  'keeps the %s cue interpretation after merging it into a plain cue',
+  (format, file, text) => {
+    const before = { id: 'before', startMs: 0, endMs: 1000, text: 'Dijo:' };
+    const merged = editCaptions([before, ...parseCaptionFile(file, format)], {
+      type: 'merge',
+      id: before.id,
+    });
+    expect(serializeCaptionFile(merged, 'vtt')).toBe(
+      'WEBVTT\n\n1\n00:00:00.000 --> 00:00:02.000\nDijo: ' + text + '\n'
+    );
+  }
+);
 
 it('preserves italic markup and escaped literal text in an imported WebVTT cue', () => {
   const file = 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\n<i>Hola</i> &lt;b&gt;\n';

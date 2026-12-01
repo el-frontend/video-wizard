@@ -134,7 +134,7 @@ export function editCaptions(cues: CaptionCue[], edit: CaptionEdit): CaptionCue[
         throw new RangeError('Coloca el cursor entre los dos fragmentos de texto.');
       checkCue(left);
       checkCue(right);
-      next.splice(i, 1, withLiteralWebVttText(left), withLiteralWebVttText(right));
+      next.splice(i, 1, left, right);
       break;
     }
     case 'merge': {
@@ -156,7 +156,9 @@ export function editCaptions(cues: CaptionCue[], edit: CaptionEdit): CaptionCue[
         words: words.length ? words : undefined,
       };
       checkCue(joined);
-      next.splice(i, 2, withLiteralWebVttText(joined));
+      // The joined cue inherits the first source. Carry over literal intent from the second cue too.
+      const afterIsLiteral = after.vttSourceText === escapeWebVttText(after.text);
+      next.splice(i, 2, afterIsLiteral ? withLiteralWebVttText(joined) : joined);
       break;
     }
   }
