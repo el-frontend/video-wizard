@@ -5,6 +5,7 @@ import {
   CompanionRequestSchema,
   LibraryEntrySchema,
   LibraryRefSchema,
+  PlaybackVariantSchema,
   ProjectRecordSchema,
   parseProject,
   validateForExport,
@@ -65,6 +66,19 @@ test('rejects negative, fractional and backwards layer ranges, global anchoring 
   ]) {
     expect(() => parseProject({ ...draft, globalAudio: [{ ...track, ...patch }] })).toThrow();
   }
+});
+
+test.each([1000, 999])('reports sourceEndMs for invalid crop end %i', (sourceEndMs) => {
+  const variant = {
+    kind: 'processed-crop',
+    assetId: 'crop',
+    jobId: '410c5b9d-3cf4-4dbf-af9c-8699d517d655',
+    sourceStartMs: 1000,
+    sourceEndMs: 1500,
+  };
+  expect(PlaybackVariantSchema.parse(variant)).toEqual(variant);
+  const invalid = PlaybackVariantSchema.safeParse({ ...variant, sourceEndMs });
+  expect(invalid.error?.issues).toMatchObject([{ path: ['sourceEndMs'] }]);
 });
 
 test('rejects executable props and mixed engines in a layer', () => {
