@@ -26,6 +26,12 @@ export function PublicAuth({ signup = false, returnTo }: { signup?: boolean; ret
             {signup ? 'Iniciar sesión' : 'Crear cuenta'}
           </Link>
         </p>
+        <Link
+          href="/docs"
+          className="self-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        >
+          Documentación
+        </Link>
       </Card>
     </main>
   );

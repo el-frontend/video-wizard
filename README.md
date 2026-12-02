@@ -14,6 +14,24 @@ Video Wizard is a local video editor for turning source clips and scripts into v
 
 The studio uses a single Better Auth account for projects, media, tools and jobs.
 
+Open [the in-app documentation](http://app.video-wizard.localhost:3000/docs) in
+a running local instance for the first-project walkthrough, CLI commands, and
+MCP setup for Codex and Claude Code.
+
+## Agent skills
+
+Launch Codex or Claude Code from the repository root to use the shared skills.
+Invoke them in Codex with `$video-wizard-studio`, `$video-wizard-cli`, or
+`$video-wizard-mcp`. In Claude Code, use `/video-wizard-studio`,
+`/video-wizard-cli`, or `/video-wizard-mcp`.
+
+- [Studio](./skills/video-wizard-studio/SKILL.md) guides browser workflows from source to export.
+- [CLI](./skills/video-wizard-cli/SKILL.md) guides headless clipping and folder watching.
+- [MCP](./skills/video-wizard-mcp/SKILL.md) guides request-scoped reads and proposals.
+
+The [skills guide](http://app.video-wizard.localhost:3000/docs#skills) shows
+how to combine the workflows and add a shared skill.
+
 ## What you get
 
 | Feature                   | Route                                                        | What it does                                                                                                  |
