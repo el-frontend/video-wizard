@@ -92,6 +92,13 @@
       "when": 1795613273372,
       "tag": "0012_studio_exports",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796229882827,
+      "tag": "0013_auth_device_codes",
+      "breakpoints": true
     }
   ]
 }
