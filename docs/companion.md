@@ -55,3 +55,85 @@ Claude comunica su propio diagnóstico de CLI, OAuth y MCP. La aceptación en vi
 `node scripts/local-studio.mjs companion acceptance start` crea una copia de producción de Next en un directorio privado temporal, puertos de loopback independientes, una cuenta técnica, PostgreSQL con una base `_test`, un renderer local y un proyecto con una escena de ocho segundos. Requiere las imágenes locales `postgres:16-alpine` y `video-wizard-r2-review:local`, Chrome y ffmpeg. El comando imprime el directorio de evidencia. El proyecto, sus recursos y los recibos persisten después del retorno.
 
 Usa `acceptance info "$S"` para conocer el origen y proyecto, `acceptance pair-intent "$S"` para escribir el permiso privado y `acceptance editor-request "$S" "$JSON"` para registrar una solicitud desde la selección del diseñador. El JSON contiene `kind,bindingId,message,selection.layerId`. La escena técnica contiene las capas `titular` y `voz`. `acceptance receipts "$S"`, `acceptance head "$S"` y `acceptance screen "$S" live` permiten verificar el resultado. `acceptance review "$S" "$PROPUESTA"` reproduce, aplica y lista la versión en la cuenta técnica. `acceptance reuse "$S" "$PROPUESTA"` inserta esa versión en otro proyecto técnico mediante el selector de biblioteca. El recorrido controlado usa una copia del proyecto y un transporte de prueba. Los archivos de la toma y la evidencia permanecen privados en `$S`.
+
+## Local MCP server
+
+The [Video Wizard MCP integration](https://github.com/elfrontend-org/video-wizard/issues/42)
+lets Codex and Claude Code read Studio context and stage creative proposals
+for one active companion request.
+Pair and dispatch as described above, then use the dispatched request UUID in
+your client's stdio server configuration. Run the MCP server from the same
+checkout as the companion so it can locate the saved grant.
+
+```json
+{
+  "mcpServers": {
+    "video-wizard": {
+      "command": "pnpm",
+      "args": [
+        "--dir",
+        "/absolute/path/to/video-wizard",
+        "--filter",
+        "@workspace/companion",
+        "exec",
+        "node",
+        "--import",
+        "tsx",
+        "src/mcp.ts",
+        "--request-id",
+        "<dispatched-request-uuid>"
+      ]
+    }
+  }
+}
+```
+
+If the companion uses a custom data directory, append `--config-dir` and
+its absolute path. To switch requests, update the UUID and restart the
+client's MCP connection.
+
+- `studio_read_project` returns the current project context for the active request.
+- `studio_read_source_ranges` returns source information and available captions for an active Shorts request.
+
+- `studio_get_request_context` returns the dispatched brief, editor selection,
+  pinned revision and renderer.
+
+These read tools accept an empty argument object. Studio validates the companion
+grant when serving project context and source ranges, and before the MCP server
+returns the saved brief. The client configuration needs only the request UUID.
+If a request expires, is revoked, or reaches a terminal state, dispatch a
+new request before reconnecting.
+
+### Start a creative session
+
+Use the checkout path and dispatched request UUID in either client.
+
+```sh
+codex mcp add video-wizard -- pnpm --dir "$VIDEO_WIZARD_CHECKOUT" \
+  --filter @workspace/companion exec node --import tsx src/mcp.ts --request-id "$R"
+
+claude mcp add --transport stdio video-wizard -- pnpm --dir "$VIDEO_WIZARD_CHECKOUT" \
+  --filter @workspace/companion exec node --import tsx src/mcp.ts --request-id "$R"
+```
+
+1. Brainstorm the idea and script in the linked conversation. Ask the agent to
+   read the brief and project so it can work with the selected scene or layer.
+2. Dispatch a storyboard request for the agreed script. The agent can call
+   `studio_stage_storyboard` with project commands to set narration, add scenes
+   and layers, update captions, or assign an existing scene template. For example,
+   use `{"commands":[{"type":"set-narration","sceneId":"intro","text":"Start with a question."}]}`
+   with a scene ID from the project.
+3. Dispatch a component request to create or revise a reusable visual.
+   `studio_stage_component` accepts project commands, a renderer-specific
+   manifest and a map of TS/TSX source files. Use `previous` with the existing
+   component's ID and version when proposing an update. The
+   [component contract and examples](../packages/video-project/src/component-contract.ts)
+   show the structure for each renderer.
+4. Preview the returned proposal in **Revisar propuestas** in Designer. Apply
+   it when ready and use the existing library review flow to save an approved
+   reusable component. Dispatch a fresh request from the resulting revision
+   for the next change and reconnect the MCP server with its UUID.
+
+Proposal tools derive the renderer, request ID and base revision from the
+companion grant. Studio checks that the proposal matches the request. Use
+existing Studio assets and template references when assembling scenes.
