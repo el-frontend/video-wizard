@@ -12,10 +12,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
     "@workspace/video-project": "workspace:*",
     "zod": "^4.3.5"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0",
     "@types/node": "^20",
     "@workspace/typescript-config": "workspace:*",
     "tsx": "^4.21.0",
