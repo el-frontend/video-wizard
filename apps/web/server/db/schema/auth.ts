@@ -134,3 +134,20 @@ export const authJwks = pgTable('auth_jwks', {
   alg: t.text('alg'),
   crv: t.text('crv'),
 });
+
+export const authDeviceCodes = pgTable(
+  'auth_device_codes',
+  {
+    id: authId(),
+    deviceCode: t.text('device_code').notNull().unique(),
+    userCode: t.text('user_code').notNull().unique(),
+    userId: t.uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: authDate('expires_at').notNull(),
+    status: t.text('status').notNull(),
+    lastPolledAt: authDate('last_polled_at'),
+    pollingInterval: t.integer('polling_interval'),
+    clientId: t.text('client_id'),
+    scope: t.text('scope'),
+  },
+  (table) => [t.index('auth_device_codes_expiry_idx').on(table.expiresAt)]
+);

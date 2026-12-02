@@ -2,10 +2,20 @@ import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '@/lib/password-policy'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { betterAuth } from 'better-auth';
 import { createAuthMiddleware } from 'better-auth/api';
+import { setSessionCookie } from 'better-auth/cookies';
+import { deviceAuthorization } from 'better-auth/plugins/device-authorization';
 import { jwt } from 'better-auth/plugins/jwt';
+import { lt } from 'drizzle-orm';
 
 import type { db } from '../db';
-import { authAccounts, authJwks, authSessions, authVerifications, users } from '../db/schema';
+import {
+  authAccounts,
+  authDeviceCodes,
+  authJwks,
+  authSessions,
+  authVerifications,
+  users,
+} from '../db/schema';
 import { hashPassword, verifyPassword } from '../lib/password';
 
 export const USER_AUDIENCE = 'video-wizard-api';
@@ -44,6 +54,7 @@ export function createAuth(database: typeof db, options: { baseURL: string; secr
         session: authSessions,
         verification: authVerifications,
         jwks: authJwks,
+        deviceCode: authDeviceCodes,
       },
     }),
     trustedOrigins: [url.origin],
@@ -74,8 +85,22 @@ export function createAuth(database: typeof db, options: { baseURL: string; secr
           };
         }
       }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/device/token' && ctx.context.newSession) {
+          await setSessionCookie(ctx, ctx.context.newSession);
+        }
+      }),
     },
     plugins: [
+      deviceAuthorization({
+        verificationUri: '/cli/authorize',
+        expiresIn: '10m',
+        interval: '5s',
+        validateClient: (id) => id === 'video-wizard-cli',
+        async onDeviceAuthRequest() {
+          await database.delete(authDeviceCodes).where(lt(authDeviceCodes.expiresAt, new Date()));
+        },
+      }),
       jwt({
         disableSettingJwtHeader: true,
         jwks: { keyPairConfig: { alg: 'EdDSA', crv: 'Ed25519' } },
