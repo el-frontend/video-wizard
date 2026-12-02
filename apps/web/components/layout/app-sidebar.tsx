@@ -3,13 +3,24 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useRef } from 'react';
-import { FolderOpen, History, Home, LayoutTemplate, LogOut, Menu, Video, X } from 'lucide-react';
+import {
+  BookOpen,
+  FolderOpen,
+  History,
+  Home,
+  LayoutTemplate,
+  LogOut,
+  Menu,
+  Video,
+  X,
+} from 'lucide-react';
 
 const destinations = [
   { title: 'Inicio', href: '/', icon: Home },
   { title: 'Proyectos', href: '/projects', icon: FolderOpen },
   { title: 'Biblioteca', href: '/library', icon: LayoutTemplate },
   { title: 'Actividad', href: '/jobs', icon: History },
+  { title: 'Documentación', href: '/docs', icon: BookOpen },
 ] as const;
 
 const libraryRoutes = ['/assets', '/templates', '/components', '/styles', '/brands'];
