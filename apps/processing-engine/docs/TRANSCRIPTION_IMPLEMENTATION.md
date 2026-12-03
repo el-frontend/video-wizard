@@ -19,7 +19,7 @@ All phases of the Audio Extraction & Transcription Module have been successfully
 
 ### Modified Files
 1. **requirements.txt** - Added dependencies:
-   - `openai-whisper==20231117`
+   - `openai-whisper==20250625`
    - `torch==2.1.2`
    - `torchaudio==2.1.2`
 

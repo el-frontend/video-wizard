@@ -13,7 +13,7 @@ numpy==1.26.3
 ffmpeg-python==0.2.0
 
 # Audio Transcription
-openai-whisper==20231117
+openai-whisper==20250625
 torch==2.1.2
 torchaudio==2.1.2
 openai>=1.0.0  # For OpenAI API transcription (alternative to local Whisper)
