@@ -27,8 +27,19 @@ export function workspacePage(
       const target = safeReturnPath(route + (query.size ? '?' + query : ''));
       redirect('/signin?callbackUrl=' + encodeURIComponent(target));
     }
+    const project =
+      path === '/create'
+        ? (await props.searchParams).project
+        : path === '/designer/[id]'
+          ? (await props.params).id
+          : undefined;
     return (
-      <WorkspaceShell key={identity.user.id} user={identity.user} sessionId={identity.session.id}>
+      <WorkspaceShell
+        key={identity.user.id}
+        user={identity.user}
+        sessionId={identity.session.id}
+        projectId={typeof project === 'string' ? project : undefined}
+      >
         {await render(identity.user, props)}
       </WorkspaceShell>
     );

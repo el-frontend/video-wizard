@@ -198,6 +198,9 @@ describe('registered Motion Studio imports', () => {
     expect(project.document.scenes).toEqual([]);
     expect(diagnostics.map((d) => d.code)).toContain('import-original');
     const projects = new ProjectService(fixture.db);
+    expect((await projects.list(owner)).items).toContainEqual(
+      expect.objectContaining({ id: project.document.id, readOnly: true, sceneCount: 0 })
+    );
     await expect(
       projects.save(owner, project.document.id, {
         baseRevision: project.revision,

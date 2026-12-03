@@ -36,9 +36,33 @@ export function AssistantPanel({
     id = useId(),
     chosen =
       !studio.target?.unavailable && studio.bindings.find((b) => b.bindingId === studio.target?.id);
-  const receipts = studio.receipts.filter((r) => !source || r.sourceAssetId === source.id);
+  const receipts = studio.receipts.filter(
+    (r) => (!source || r.sourceAssetId === source.id) && !r.creative
+  );
+  async function send() {
+    const frozen = { ...selection };
+    const base = await savedRevision();
+    if (!base || base.document.id !== project || !chosen)
+      throw Error('La revisión ya no está disponible.');
+    await studio.send({
+      baseRevision: base.revision,
+      engine: base.document.engine,
+      bindingId: chosen.bindingId,
+      provider: chosen.provider,
+      selection: frozen,
+      kind,
+      message,
+      ...(source && { sourceAssetId: source.id, sourceCaptions: source.captions }),
+    });
+    setMessage('');
+  }
+
   return (
-    <details className="edit-panel assistant-panel" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details
+      className="edit-panel assistant-panel"
+      open={open}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
       <summary>
         {source ? 'Pedir sugerencias de fragmentos' : 'Asistente de la conversación'}
       </summary>
@@ -151,25 +175,7 @@ export function AssistantPanel({
             className="edit-button"
             type="button"
             disabled={studio.busy || !chosen || !message.trim() || (master && kind === 'voice')}
-            onClick={() => {
-              const frozen = { ...selection };
-              void studio.run(async () => {
-                const base = await savedRevision();
-                if (!base || base.document.id !== project || !chosen)
-                  throw Error('La revisión ya no está disponible.');
-                await studio.send({
-                  baseRevision: base.revision,
-                  engine: base.document.engine,
-                  bindingId: chosen.bindingId,
-                  provider: chosen.provider,
-                  selection: frozen,
-                  kind,
-                  message,
-                  ...(source && { sourceAssetId: source.id, sourceCaptions: source.captions }),
-                });
-                setMessage('');
-              });
-            }}
+            onClick={() => void studio.run(send)}
           >
             Enviar al chat vinculado
           </button>

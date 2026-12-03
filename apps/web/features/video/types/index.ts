@@ -8,6 +8,7 @@ import type { CaptionCue } from '@workspace/video-project';
 import type { ContentAnalysis } from '@/server/types/content-analysis';
 import type { AspectRatio } from '../lib/aspect-ratios';
 import type { SubtitleSegmentSeconds } from '../lib/legacy-timing';
+import type { LibraryVideo } from '../lib/video-source';
 
 export type { AspectRatio } from '../lib/aspect-ratios';
 
@@ -41,12 +42,13 @@ export type ProcessingStep =
 
 export type StepStatus = 'complete' | 'current' | 'error' | 'pending';
 
-export type VideoInputMode = 'file' | 'youtube';
+export type VideoInputMode = 'file' | 'youtube' | 'library';
 
 export interface VideoProcessingState {
   file: File | null;
   youtubeUrl: string;
   inputMode: VideoInputMode;
+  libraryVideo: LibraryVideo | null;
   aspectRatio: AspectRatio;
   currentStep: ProcessingStep;
   sourceAssetId: string;

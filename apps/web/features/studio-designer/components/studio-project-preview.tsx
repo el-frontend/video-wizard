@@ -5,8 +5,14 @@ import {
   registerPreviewRetirement,
 } from '@/features/auth/lib/session-events';
 import { authenticatedFetch } from '@/lib/authenticated-fetch';
-import { useEffect, useRef, useState } from 'react';
-import type { Diagnostic, PreviewHandle, ProjectDraft } from '@workspace/video-project';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type {
+  Diagnostic,
+  PreviewHandle,
+  ProjectDraft,
+  TemplateOptions,
+  TemplatePreviewDraft,
+} from '@workspace/video-project';
 
 interface Session {
   instance: string;
@@ -19,7 +25,10 @@ interface Props {
   revision: string;
   document?: ProjectDraft;
   proposalId?: string;
+  savedSnapshot?: boolean;
   libraryPreviewUrl?: string;
+  libraryTemplate?: TemplateOptions | TemplatePreviewDraft;
+  frameMode?: 'poster' | 'monitor';
   onReady?: (handle: PreviewHandle | null) => void;
 }
 export function StudioProjectPreview({
@@ -28,30 +37,77 @@ export function StudioProjectPreview({
   document,
   onReady,
   proposalId,
+  savedSnapshot,
   libraryPreviewUrl,
+  libraryTemplate,
+  frameMode,
 }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const ready = useRef(onReady);
-  ready.current = onReady;
-  const [session, setSession] = useState<Session | null>(null);
-  const [error, setError] = useState('');
-  const [source, setSource] = useState<string>();
+  useLayoutEffect(() => {
+    ready.current = onReady;
+  }, [onReady]);
+  const [attempt, retry] = useState(0);
+  const request = useMemo(
+    () => ({
+      projectId,
+      revision,
+      document,
+      proposalId,
+      savedSnapshot,
+      libraryPreviewUrl,
+      libraryTemplate,
+      attempt,
+    }),
+    [
+      projectId,
+      revision,
+      document,
+      proposalId,
+      savedSnapshot,
+      libraryPreviewUrl,
+      libraryTemplate,
+      attempt,
+    ]
+  );
+  const [response, setResponse] = useState<{
+    request: typeof request;
+    session?: Session;
+    error?: string;
+  }>();
+  const [monitor, setMonitor] = useState<{ instance: string; error?: string }>();
+  const current = response?.request === request ? response : undefined;
+  const session = current?.session;
+  const connected = monitor && monitor.instance === session?.instance ? monitor : undefined;
+  const error = current?.error || connected?.error;
   useEffect(() => {
+    const {
+      projectId,
+      revision,
+      document,
+      proposalId,
+      libraryPreviewUrl,
+      libraryTemplate,
+      savedSnapshot,
+    } = request;
     const controller = new AbortController();
     const instance = crypto.randomUUID();
     const base = '/api/studio/projects/' + encodeURIComponent(projectId);
     const url =
       libraryPreviewUrl ??
       base + (proposalId ? '/proposals/' + encodeURIComponent(proposalId) : '') + '/preview';
-    setSession(null);
-    setSource(undefined);
-    setError('');
     void (async () => {
       try {
         const response = await authenticatedFetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ baseRevision: revision, document, instance }),
+          body: JSON.stringify({
+            baseRevision: revision,
+            document,
+            instance,
+            ...(libraryPreviewUrl && libraryTemplate && { template: libraryTemplate }),
+            ...(savedSnapshot && { savedSnapshot: true }),
+          }),
           signal: controller.signal,
         });
         const data = await response.json();
@@ -66,10 +122,13 @@ export function StudioProjectPreview({
           !/^https?:$/.test(new URL(data.origin).protocol)
         )
           throw new Error('El origen de vista previa no es válido.');
-        if (!controller.signal.aborted) setSession(data);
+        if (!controller.signal.aborted) setResponse({ request, session: data });
       } catch (cause) {
         if (!controller.signal.aborted)
-          setError(cause instanceof Error ? cause.message : 'No se pudo abrir la vista previa.');
+          setResponse({
+            request,
+            error: cause instanceof Error ? cause.message : 'No se pudo abrir la vista previa.',
+          });
       }
     })();
     let retired: Promise<void> | undefined;
@@ -93,16 +152,21 @@ export function StudioProjectPreview({
       unregister();
       void retire();
     };
-  }, [projectId, revision, document, proposalId, libraryPreviewUrl]);
-  useEffect(() => {
+  }, [request]);
+  useLayoutEffect(() => {
     if (!session) return;
+    const { instance, origin, ticket } = session;
     let nonce = '',
       time = 0;
+    const waiting = setTimeout(() => {
+      setMonitor({ instance, error: 'No se pudo conectar con el monitor de previsualización.' });
+      ready.current?.(null);
+    }, 20000);
     const listeners = new Set<(ms: number, acknowledgedCueStartMs?: number) => void>();
     function send(type: string, extra = {}) {
       frame.current?.contentWindow?.postMessage(
-        { type, version: 1, instance: session!.instance, nonce, ...extra },
-        session!.origin
+        { type, version: 1, instance, nonce, ...extra },
+        origin
       );
     }
     const handle: PreviewHandle = {
@@ -120,9 +184,9 @@ export function StudioProjectPreview({
     const receive = (event: MessageEvent) => {
       if (
         event.source !== frame.current?.contentWindow ||
-        event.origin !== session.origin ||
+        event.origin !== origin ||
         event.data?.version !== 1 ||
-        event.data?.instance !== session.instance
+        event.data?.instance !== instance
       )
         return;
       const msg = event.data;
@@ -133,17 +197,26 @@ export function StudioProjectPreview({
         msg.nonce.length === 36
       ) {
         nonce = msg.nonce;
-        send('studio.connect', { ticket: session.ticket });
+        send('studio.connect', { ticket });
         return;
       }
       if (!nonce || msg.nonce !== nonce) return;
-      if (msg.type === 'studio.ready') ready.current?.(handle);
-      if (msg.type === 'studio.error')
-        setError(
-          msg.code === 'native-font'
-            ? 'El navegador no pudo cargar la fuente. Vincula un archivo de fuente válido.'
-            : 'La sesión de vista previa no está disponible.'
-        );
+      if (msg.type === 'studio.ready') {
+        clearTimeout(waiting);
+        setMonitor({ instance });
+        ready.current?.(handle);
+      }
+      if (msg.type === 'studio.error') {
+        clearTimeout(waiting);
+        setMonitor({
+          instance,
+          error:
+            msg.code === 'native-font'
+              ? 'El navegador no pudo cargar la fuente. Vincula un archivo de fuente válido.'
+              : 'La sesión de vista previa no está disponible.',
+        });
+        ready.current?.(null);
+      }
       if (msg.type === 'studio.time' && Number.isSafeInteger(msg.timeMs) && msg.timeMs >= 0) {
         time = msg.timeMs;
         const cueStartMs =
@@ -154,21 +227,34 @@ export function StudioProjectPreview({
       }
     };
     window.addEventListener('message', receive);
-    setSource(
-      session.origin + '/studio/previews/' + encodeURIComponent(session.instance) + '/frame'
-    );
     return () => {
+      clearTimeout(waiting);
       window.removeEventListener('message', receive);
       listeners.clear();
       ready.current?.(null);
     };
   }, [session]);
-  if (error) return <p role="alert">{error}</p>;
+  if (error)
+    return (
+      <div className="cb-preview-error">
+        <p role="alert">{error}</p>
+        {frameMode !== 'poster' && (
+          <button type="button" onClick={() => retry((n) => n + 1)}>
+            Reintentar vista previa
+          </button>
+        )}
+      </div>
+    );
   const omitted = session?.diagnostics?.filter(
     (d) => d.code === 'scene-no-frame' || d.code === 'cue-no-frame'
   );
-  return source ? (
+  return session ? (
     <>
+      {!connected && (
+        <p className="cb-preview-wait" role="status">
+          Conectando con el monitor…
+        </p>
+      )}
       {omitted?.map((d) => (
         <p role="status" key={JSON.stringify([d.sceneId, d.layerId, d.code])}>
           {d.message} ({d.sceneId})
@@ -176,8 +262,15 @@ export function StudioProjectPreview({
       ))}
       <iframe
         ref={frame}
-        src={source}
+        src={
+          session.origin +
+          '/studio/previews/' +
+          encodeURIComponent(session.instance) +
+          '/frame' +
+          (frameMode ? '?controls=0' : '')
+        }
         title="Vista previa del proyecto"
+        tabIndex={frameMode === 'poster' ? -1 : undefined}
         sandbox="allow-scripts allow-same-origin"
         allow="autoplay"
         referrerPolicy="no-referrer"

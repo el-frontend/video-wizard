@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { PreviewDraft } from '../catalog';
 import {
   styleFamily,
   StudioBrandRoleSchema,
@@ -24,10 +25,12 @@ export function StyleEditor({
   entry,
   nextVersion,
   publish,
+  onPreview,
 }: {
   entry?: EntryOf<'style'>;
   nextVersion: number;
   publish: Publish;
+  onPreview?: PreviewDraft;
 }) {
   const identity = useIdentity(entry, nextVersion),
     tokens = entry?.tokens ?? {},
@@ -53,6 +56,9 @@ export function StyleEditor({
     [size, setSize] = useState(Number(display.cqw ?? 6)),
     [line, setLine] = useState(Number(display.lineHeight ?? 1.15)),
     [archive, setArchive] = useState(entry?.frameMarkdown ?? '');
+  useEffect(() => {
+    onPreview?.({ name: identity.name, colors, font, fonts });
+  }, [identity.name, colors, font, fonts, onPreview]);
   return (
     <form
       className="library-fields"

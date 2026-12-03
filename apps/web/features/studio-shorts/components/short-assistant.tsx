@@ -33,14 +33,14 @@ export function ShortAssistant({
         items.push(...page.items);
         cursor = page.nextCursor;
       } while (cursor && !c.signal.aborted);
-      if (!c.signal.aborted) setList(items);
+      if (!c.signal.aborted) setList(items.filter((project) => !project.readOnly));
     })().catch((e) => {
       if (!c.signal.aborted) setError(e.message);
     });
     return () => c.abort();
   }, [open]);
   return (
-    <details className="edit-panel" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details className="cb-short-options" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>Asistente para Shorts</summary>
       {open && (
         <>

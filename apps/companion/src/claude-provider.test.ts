@@ -1,14 +1,14 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BindingStore } from './binding-store';
 import { ClaudeTransport } from './claude-provider';
 import type { Binding } from './protocol';
 import { commandSpy, envelope, otherSession, result, sessionId } from './test-fixtures';
 
 const help = '--print --resume --output-format stream-json --verbose';
-const turn = (id = sessionId, startupFailed = false) =>
+const turn = (id = sessionId, startupFailed = false, resultId = id) =>
   result(
     [
       {
@@ -23,7 +23,7 @@ const turn = (id = sessionId, startupFailed = false) =>
         type: 'result',
         subtype: 'success',
         is_error: false,
-        session_id: id,
+        session_id: resultId,
         uuid: 'turn-4',
         result: 'Received.',
       },
@@ -126,6 +126,57 @@ it('persists the actual session returned by a managed conversation startup', asy
   expect(receipt).toMatchObject({ status: 'sent', binding: { sessionId } });
   expect(await store.get(receipt.binding!.id)).toEqual(receipt.binding);
   expect(run.mock.calls[0]?.[1]).not.toContain('--resume');
+});
+
+it('resumes the requested local conversation before storing its verified binding', async () => {
+  const run = commandSpy().mockResolvedValueOnce(turn());
+  const receipt = await transportFor(run).bindExistingSession(sessionId, 'Confirma el vínculo.');
+  expect(receipt).toMatchObject({ status: 'sent', binding: { provider: 'claude', sessionId } });
+  expect(run).toHaveBeenCalledExactlyOnceWith(
+    'claude',
+    ['-p', '--verbose', '--output-format', 'stream-json', '--resume', sessionId],
+    { cwd: store.workspace, timeoutMs: expect.any(Number), input: 'Confirma el vínculo.\n' }
+  );
+  const reopened = await reopenStore();
+  expect(await reopened.getClaudeExecution(receipt.binding!)).toBe('verified');
+  const followUp = commandSpy().mockResolvedValueOnce(turn());
+  expect(
+    await transportFor(followUp, reopened).dispatch(receipt.binding!, envelopeFor(receipt.binding!))
+  ).toEqual({ status: 'sent', deliveryId: 'turn-4' });
+  expect(followUp.mock.calls[0]?.[1].slice(-2)).toEqual(['--resume', sessionId]);
+});
+
+it.each([
+  ['different conversation', turn(otherSession)],
+  ['different result', turn(sessionId, false, otherSession)],
+  ['different initialization', turn(otherSession, false, sessionId)],
+  ['unsuccessful exit', { ...turn(), outcome: 'error' as const }],
+  ['timeout', { ...turn(), outcome: 'timeout' as const }],
+  ['OAuth rejection', organizationDenied],
+] as const)('never verifies a resumed conversation after %s', async (_label, response) => {
+  const save = vi.spyOn(store, 'createVerifiedClaudeBinding');
+  const receipt = await transportFor(
+    commandSpy().mockResolvedValueOnce(response)
+  ).bindExistingSession(sessionId, 'Confirm.');
+  expect(receipt.status).not.toBe('sent');
+  expect(receipt.binding).toBeUndefined();
+  expect(save).not.toHaveBeenCalled();
+});
+
+it('holds the same exclusive lock for binding and delivery to a resumed conversation', async () => {
+  const run = commandSpy();
+  await store.exclusiveSession(sessionId, async () => {
+    expect(
+      await transportFor(run, await reopenStore()).bindExistingSession(sessionId, 'Confirm.')
+    ).toMatchObject({
+      status: 'failed',
+      notice: expect.stringContaining('ocupada'),
+    });
+  });
+  expect(
+    (await transportFor(run).bindExistingSession('invalid-destination', 'Confirm.')).status
+  ).toBe('failed');
+  expect(run).not.toHaveBeenCalled();
 });
 
 it('confirms a response only from the original managed session', async () => {

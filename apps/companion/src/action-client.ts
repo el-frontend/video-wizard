@@ -1,6 +1,11 @@
-import { ProposalDeliverySchema, type ProposalDelivery } from '@workspace/video-project';
+import {
+  CreativeMessageSchema,
+  ProposalDeliverySchema,
+  type ProposalDelivery,
+} from '@workspace/video-project';
 import { basename, join } from 'node:path';
-import { readFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { open, readFile, realpath } from 'node:fs/promises';
 import { z } from 'zod';
 import { StudioApi } from './api-client';
 import { GrantSchema } from './request-dispatcher';
@@ -29,8 +34,18 @@ export async function getRequestContext(directory: string, id: string) {
     kind,
     message,
     selection,
+    creative,
   } = grant.request;
-  return { requestId, projectId, baseRevision, engine, kind, message, selection };
+  return {
+    requestId,
+    projectId,
+    baseRevision,
+    engine,
+    kind,
+    message,
+    selection,
+    ...(creative && { creative }),
+  };
 }
 
 type CreativeProposal =
@@ -59,6 +74,55 @@ export async function stageCreativeProposal(
   return api.call('POST', project + '/proposals', grant.token, delivery);
 }
 
+export async function replyCreativeChat(directory: string, id: string, input: unknown) {
+  const { api, request, grant } = await loadAction(directory, id);
+  return api.call('POST', request + '/creative', grant.token, CreativeMessageSchema.parse(input));
+}
+
+export async function uploadStagedCreativeAsset(directory: string, id: string, name: string) {
+  if (basename(name) !== name || /[\\/]/.test(name))
+    throw Error('Indica solo el nombre del archivo.');
+  const folder = join(directory, 'creative-uploads', z.uuid().parse(id));
+  if ((await realpath(folder)) !== folder) throw Error('El directorio de carga no es válido.');
+  return uploadCreativeAsset(directory, id, join(folder, name));
+}
+
+export async function uploadCreativeAsset(directory: string, id: string, file: string) {
+  const types: Record<string, string> = {
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    webp: 'image/webp',
+    mp4: 'video/mp4',
+    mov: 'video/quicktime',
+    mp3: 'audio/mpeg',
+    wav: 'audio/wav',
+    m4a: 'audio/mp4',
+    webm: 'video/webm',
+  };
+  const filename = basename(file);
+  const mediaType = types[filename.split('.').pop()?.toLowerCase() ?? ''];
+  if (!mediaType) throw Error('Tipo de recurso no compatible.');
+  const { api, request, grant } = await loadAction(directory, id);
+  if (!grant.request.creative) throw Error('La solicitud no autoriza recursos creativos.');
+  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.size === 0 || info.size > 50 * 1024 * 1024) {
+      throw Error('Selecciona un archivo local de hasta 50 MiB.');
+    }
+    const bytes = Buffer.alloc(info.size);
+    const { bytesRead } = await handle.read(bytes, 0, bytes.length, 0);
+    if (bytesRead !== bytes.length) throw Error('El archivo cambió durante la lectura.');
+    return await api.call('POST', request + '/creative/assets', grant.token, bytes, {
+      'Content-Type': mediaType,
+      'X-Studio-Filename': encodeURIComponent(filename),
+    });
+  } finally {
+    await handle.close();
+  }
+}
+
 export async function runAction(
   directory: string,
   id: string,
@@ -66,7 +130,14 @@ export async function runAction(
   file?: string,
   approved = false
 ) {
+  if (operation === 'creative-reply' || operation === 'creative-upload') {
+    if (!file) throw Error('La operación requiere --file.');
+    return operation === 'creative-reply'
+      ? replyCreativeChat(directory, id, await privateJson(file))
+      : uploadCreativeAsset(directory, id, file);
+  }
   const { api, project, request, grant } = await loadAction(directory, id);
+  if (operation === 'creative-history') return api.call('GET', request + '/creative', grant.token);
   if (operation === 'source') return api.call('GET', request + '/ranges', grant.token);
   if (operation === 'read') return api.call('GET', project, grant.token);
   if (operation === 'begin-voice') {

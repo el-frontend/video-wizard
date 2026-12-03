@@ -1,3 +1,4 @@
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { NextResponse } from 'next/server';
 
 import { db } from '@/server/db';
@@ -32,4 +33,19 @@ export async function assetResponse(
       { status: 500 }
     );
   }
+}
+
+export function uploadBody(request: Request) {
+  const mediaType = request.headers.get('content-type');
+  const encodedName = request.headers.get('x-studio-filename');
+  if (!request.body || !mediaType || !encodedName) {
+    throw new ValidationError('Envía los bytes del archivo, su nombre y su tipo.');
+  }
+  let filename: string;
+  try {
+    filename = decodeURIComponent(encodedName);
+  } catch {
+    throw new ValidationError('El nombre del archivo no está codificado correctamente.');
+  }
+  return { stream: request.body as NodeReadableStream<Uint8Array>, filename, mediaType };
 }

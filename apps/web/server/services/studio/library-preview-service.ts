@@ -1,8 +1,11 @@
 import {
   LibraryRefSchema,
   ProjectDraftSchema,
+  TemplateOptionsSchema,
+  TemplatePreviewDraftSchema,
   supportsStudioEngine,
   type EntryOf,
+  type ProjectDraft,
 } from '@workspace/video-project';
 import { z } from 'zod';
 import { ValidationError } from '@/server/lib/utils';
@@ -87,7 +90,9 @@ export async function startLibraryPreview(
   templates: TemplateService,
   signal: AbortSignal
 ) {
-  const request = z.object({ instance: instanceSchema }).safeParse(body);
+  const request = z
+    .object({ instance: instanceSchema, template: TemplateOptionsSchema.optional() })
+    .safeParse(body);
   const ref = LibraryRefSchema.safeParse({ id: params.id, version: Number(params.version) });
   if (!request.success || !ref.success || !['component', 'template'].includes(params.kind))
     throw new ValidationError('La solicitud de vista previa no es válida.');
@@ -96,19 +101,43 @@ export async function startLibraryPreview(
   if (
     (entry.kind !== 'component' && entry.kind !== 'template') ||
     entry.kind !== params.kind ||
-    !supportsStudioEngine(entry, entry.engine)
+    !supportsStudioEngine(entry, entry.engine) ||
+    (entry.kind === 'component' && request.data.template)
   )
     throw new ValidationError('Esta versión no tiene una vista previa compatible.');
   const document =
     entry.kind === 'component'
       ? componentPreview(entry, instance)
-      : { ...(await templates.preview(ownerId, entry)), id: instance };
+      : await templates.preview(ownerId, entry, request.data.template);
+  return renderLibraryPreview(ownerId, instance, document, signal);
+}
+
+export async function startTemplateDraftPreview(
+  ownerId: string,
+  body: unknown,
+  templates: TemplateService,
+  signal: AbortSignal
+) {
+  const request = z
+    .object({ instance: instanceSchema, template: TemplatePreviewDraftSchema })
+    .safeParse(body);
+  if (!request.success) throw new ValidationError('La estructura de la vista previa no es válida.');
+  const document = await templates.previewDraft(ownerId, request.data.template);
+  return renderLibraryPreview(ownerId, request.data.instance, document, signal);
+}
+
+async function renderLibraryPreview(
+  ownerId: string,
+  instance: string,
+  document: ProjectDraft,
+  signal: AbortSignal
+) {
   const snapshot = await buildSnapshot(
     ownerId,
     {
       ownerId,
       revision: instance,
-      document,
+      document: { ...document, id: instance },
       updatedAt: new Date().toISOString(),
     },
     signal

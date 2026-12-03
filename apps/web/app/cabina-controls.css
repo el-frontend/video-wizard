@@ -1,0 +1,209 @@
+.cabina {
+  --cb-key-height: 42px;
+  --cb-compact-height: 34px;
+}
+
+/* The coral lens identifies the main action on a bank of console keys. */
+.cabina
+  :is(
+    .cb-primary,
+    .studio-primary,
+    .production-action,
+    .cb-send,
+    [data-slot='button']:where([data-variant='default']):not(:where([data-size^='icon']))
+  ) {
+  --cb-key-face: var(--cb-moss);
+  --cb-key-hover: #304e40;
+  --cb-key-line: #1b3027;
+  --cb-key-ink: var(--cb-on-dark);
+  --cb-key-rim: #698372;
+  --cb-key-foot: #13291e;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 1px;
+    inset-inline-start: 50%;
+    translate: -50% 0;
+    width: 18px;
+    height: 3px;
+    border-radius: 0 0 2px 2px;
+    background: var(--cb-coral);
+    pointer-events: none;
+  }
+}
+
+.cabina
+  :is(
+    .cb-primary,
+    .studio-primary,
+    .production-action,
+    .cb-send,
+    .cb-secondary,
+    .studio-secondary,
+    .production-secondary,
+    .edit-button,
+    .cb-icon-key,
+    [data-slot='button']:where([data-variant='default'], [data-variant='outline']):not(
+        :where([data-size^='icon'])
+      )
+  ) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  gap: 7px;
+  max-inline-size: 100%;
+  min-block-size: var(--cb-key-size, var(--cb-key-height));
+  block-size: auto;
+  padding: 7px var(--cb-key-padding, 13px);
+  border: 1px solid var(--cb-key-line, #a5b2a7);
+  border-radius: 6px;
+  background: var(--cb-key-face, #f4f6ee);
+  color: var(--cb-key-ink, var(--cb-ink));
+  box-shadow:
+    inset 0 1px 0 var(--cb-key-rim, #fffef8),
+    inset 0 -2px 0 var(--cb-key-foot, #c4cfc2);
+  font: 630 var(--cb-key-font, 14px)/1.25 var(--font-sans);
+  text-align: center;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  & > svg {
+    display: block;
+    flex: none;
+  }
+  &:is(:disabled, [aria-disabled='true'], :has(> input:disabled)) {
+    background: #e1e6df;
+    color: #59675c;
+    border-color: #b4c0b5;
+    box-shadow: none;
+    opacity: 1;
+    cursor: default;
+  }
+  &:is(:disabled, [aria-disabled='true'], :has(> input:disabled))::before {
+    background: #a1afa1;
+  }
+  &:where(:not(:disabled, [aria-disabled='true'], :has(> input:disabled))) {
+    @media (hover: hover) {
+      &:hover {
+        background: var(--cb-key-hover, #e6ece2);
+        border-color: var(--cb-key-line, #788e7d);
+      }
+    }
+    &:active {
+      background: var(--cb-key-hover, #e6ece2);
+      box-shadow: inset 0 2px 2px var(--cb-key-foot, #abbdad);
+      @media (prefers-reduced-motion: no-preference) {
+        translate: 0 1px;
+      }
+    }
+  }
+}
+
+.cb-access-form,
+.cb-auth-submit {
+  --cb-key-size: 48px;
+}
+.cabina [data-slot='button'][data-size='sm'] {
+  --cb-key-size: var(--cb-compact-height);
+  --cb-key-font: 13px;
+}
+.cb-icon-key {
+  --cb-key-size: var(--cb-compact-height);
+  --cb-key-padding: 0;
+  inline-size: var(--cb-key-size);
+  flex: none;
+}
+.cabina summary {
+  min-block-size: var(--cb-compact-height);
+  align-content: center;
+}
+
+/* Keep the native file picker and its keyboard focus inside the visible key. */
+.cabina :is(.cb-file-button, .edit-upload) {
+  position: relative;
+  inline-size: fit-content;
+  overflow: hidden;
+
+  &:has(> input:focus-visible) {
+    outline: 3px solid var(--ring);
+    outline-offset: 3px;
+  }
+  & > input[type='file'] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+}
+
+.cb-switch-bank {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 3px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid #b4c0b4;
+  border-radius: 7px;
+  background: #dce3d9;
+}
+.cb-switch-bank > button {
+  flex: 1 1 auto;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--cb-compact-height);
+  min-width: 0;
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: #374a40;
+  font: 610 13px/1.25 var(--font-sans);
+  text-align: center;
+  overflow-wrap: anywhere;
+
+  & > svg {
+    flex: none;
+  }
+  @media (hover: hover) {
+    &:hover:enabled:not([aria-pressed='true']) {
+      background: #edf2e9;
+    }
+  }
+  &[aria-pressed='true'] {
+    color: var(--cb-on-dark);
+    background: #324c3e;
+    border-color: #243d30;
+    box-shadow: inset 0 -2px 0 var(--cb-coral);
+  }
+  &:focus-visible {
+    outline-offset: -2px;
+    outline-color: var(--ring);
+  }
+  &[aria-pressed='true']:focus-visible {
+    outline-color: #a9d5ff;
+  }
+}
+
+@media (max-width: 660px), (pointer: coarse) {
+  .cabina {
+    --cb-key-height: 44px;
+    --cb-compact-height: 44px;
+  }
+}
+@media (forced-colors: active) {
+  .cb-switch-bank > [aria-pressed='true'] {
+    border: 2px solid Highlight;
+  }
+}

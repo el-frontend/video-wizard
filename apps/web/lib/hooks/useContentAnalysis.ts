@@ -18,7 +18,7 @@ export function useContentAnalysis(options?: UseContentAnalysisOptions) {
   const [analysis, setAnalysis] = useState<ContentAnalysis | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const analyzeContent = async (transcript: string) => {
+  const analyzeContent = async (transcript: string, language = 'en') => {
     setIsAnalyzing(true);
     setError(null);
 
@@ -28,14 +28,19 @@ export function useContentAnalysis(options?: UseContentAnalysisOptions) {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ transcript }),
+        body: JSON.stringify({ transcript, language }),
       });
 
       const data: AnalyzeContentResponse | AnalyzeContentErrorResponse = await response.json();
 
       if (!response.ok || !data.success) {
         const errorData = data as AnalyzeContentErrorResponse;
-        const errorMessage = errorData.error || 'Failed to analyze content';
+        const errorMessage =
+          response.status === 400
+            ? 'Revisa el texto de la transcripción.'
+            : errorData.error === 'Service configuration error'
+              ? 'El servicio de análisis no está configurado.'
+              : 'No se pudo analizar el texto. Vuelve a intentarlo.';
         setError(errorMessage);
         options?.onError?.(errorMessage);
         return null;
@@ -45,8 +50,8 @@ export function useContentAnalysis(options?: UseContentAnalysisOptions) {
       setAnalysis(successData.data);
       options?.onSuccess?.(successData.data);
       return successData.data;
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Unknown error occurred';
+    } catch {
+      const errorMessage = 'No se pudo conectar con el servicio de análisis.';
       setError(errorMessage);
       options?.onError?.(errorMessage);
       return null;

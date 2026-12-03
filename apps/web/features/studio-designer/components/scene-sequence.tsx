@@ -1,7 +1,9 @@
 import { useRef } from 'react';
-import { ListVideo } from 'lucide-react';
+import Image from 'next/image';
+import { ArrowLeft, ArrowRight, Minus, Plus } from 'lucide-react';
+import { programClock } from './program-transport';
 import type { Scene } from '@workspace/video-project';
-import { timeLabel } from '@/features/studio-projects/project-labels';
+
 import { moveBeforeId, type CommandHandler } from '../lib/editor-commands';
 
 export function SceneSequence({
@@ -9,11 +11,13 @@ export function SceneSequence({
   selectedId,
   onSelect,
   onCommand,
+  heading,
 }: {
   scenes: Scene[];
   selectedId: string | null;
   onSelect: (id: string) => void;
   onCommand: CommandHandler;
+  heading?: React.ReactNode;
 }) {
   const addButton = useRef<HTMLButtonElement>(null);
   const index = scenes.findIndex((scene) => scene.id === selectedId);
@@ -25,25 +29,69 @@ export function SceneSequence({
         beforeId: moveBeforeId(scenes, selectedId, direction),
       });
   }
+  const starts: number[] = [];
+  let elapsed = 0;
+  for (const scene of scenes) {
+    starts.push(elapsed);
+    elapsed += scene.durationMs;
+  }
   return (
-    <section className="edit-panel" aria-label="Secuencia de escenas">
-      <h2>
-        <ListVideo aria-hidden="true" size={19} /> Escenas
-      </h2>
-      <ol className="edit-list">
-        {scenes.map((scene, i) => (
-          <li key={scene.id}>
-            <button
-              type="button"
-              aria-pressed={scene.id === selectedId}
-              onClick={() => onSelect(scene.id)}
-            >
-              <span>{scene.editorial?.headline || 'Escena ' + (i + 1)}</span>
-              <small>{timeLabel(scene.durationMs)}</small>
-            </button>
-          </li>
-        ))}
-      </ol>
+    <section className="cb-scenes" aria-label="Secuencia de escenas">
+      <div className="cb-between">
+        <h2>Secuencia</h2>
+        {heading}
+      </div>
+      {scenes.length ? (
+        <ol className="cb-scene-strip">
+          {scenes.map((scene, i) => {
+            const start = starts[i]!;
+            const still = [...scene.layers]
+              .sort((a, b) => b.zIndex - a.zIndex)
+              .find((l) => l.visible && (l.type === 'image' || l.type === 'video'));
+            const label = scene.editorial?.headline || 'Escena ' + (i + 1);
+            const text = scene.layers.find((l) => l.type === 'text' && l.visible);
+            return (
+              <li key={scene.id}>
+                <button
+                  type="button"
+                  aria-pressed={scene.id === selectedId}
+                  onClick={() => onSelect(scene.id)}
+                >
+                  <span className="cb-scene-image" aria-hidden="true">
+                    {still?.type === 'image' ? (
+                      <Image
+                        alt=""
+                        src={'/api/studio/assets/' + encodeURIComponent(still.assetId)}
+                        fill
+                        sizes="180px"
+                        unoptimized
+                      />
+                    ) : still?.type === 'video' ? (
+                      <video
+                        muted
+                        playsInline
+                        preload="metadata"
+                        src={
+                          '/api/studio/assets/' +
+                          encodeURIComponent(still.assetId) +
+                          '#t=' +
+                          still.sourceInMs / 1000
+                        }
+                      />
+                    ) : (
+                      <span>{text?.type === 'text' ? text.text : label}</span>
+                    )}
+                  </span>
+                  <small>{programClock(start)}</small>
+                  <strong>{label}</strong>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p className="cb-empty-sequence">Añade la primera escena para empezar el montaje.</p>
+      )}
       <div className="edit-actions">
         <button
           type="button"
@@ -56,7 +104,7 @@ export function SceneSequence({
             })
           }
         >
-          Añadir escena
+          <Plus size={15} aria-hidden="true" /> Añadir escena
         </button>
         {index >= 0 && (
           <>
@@ -66,7 +114,7 @@ export function SceneSequence({
               disabled={index === 0}
               onClick={() => move(-1)}
             >
-              Adelantar
+              <ArrowLeft size={15} aria-hidden="true" /> Adelantar
             </button>
             <button
               type="button"
@@ -74,7 +122,7 @@ export function SceneSequence({
               disabled={index === scenes.length - 1}
               onClick={() => move(1)}
             >
-              Retrasar
+              <ArrowRight size={15} aria-hidden="true" /> Retrasar
             </button>
             <button
               type="button"
@@ -84,7 +132,7 @@ export function SceneSequence({
                 onCommand({ type: 'remove-scene', sceneId: scenes[index]!.id });
               }}
             >
-              Quitar escena
+              <Minus size={15} aria-hidden="true" /> Quitar escena
             </button>
           </>
         )}

@@ -58,6 +58,70 @@ function setup() {
   };
 }
 describe('editable templates', () => {
+  it('previews structural edits with the revised scenes and private media without publishing', async () => {
+    const { service, assets, insert, library } = setup();
+    const structure = initialTemplates()[1]!.structure!;
+    structure.scenes.reverse();
+    const first = structure.scenes[0]!;
+    first.layers.push({
+      type: 'image',
+      id: 'picture',
+      assetId: 'foto',
+      box: { x: 0, y: 0, width: 128, height: 128 },
+      visible: true,
+      zIndex: 2,
+      startMs: 0,
+      endMs: first.durationMs,
+      endAnchor: 'scene-end',
+    });
+    const preview = await service.previewDraft('owner', { engine: 'remotion', structure });
+    expect(preview.scenes.map((s) => s.id)).toEqual(['desarrollo', 'portada']);
+    expect(preview.assetIds).toEqual(['foto']);
+    expect(assets.get).toHaveBeenCalledWith('owner', 'foto');
+    expect(insert).not.toHaveBeenCalled();
+    expect(library.publish).not.toHaveBeenCalled();
+  });
+  it('previews the selected editions and slot values before creating a project', async () => {
+    const { service, entries, insert, library } = setup();
+    const template = initialTemplates()[1]!;
+    template.manifest.props.detalle!.required = true;
+    const styleRef = { id: 'news-style', version: 3 };
+    const brandRef = { id: 'news-brand', version: 2 };
+    entries.push(
+      template,
+      {
+        ...styleRef,
+        kind: 'style',
+        name: 'Noticias',
+        family: { id: 'noticias-modern-editorial', version: 1 },
+        engines: ['remotion'],
+        tokens: {},
+        assetIds: [],
+      },
+      { ...brandRef, kind: 'brand', name: 'Marca', values: {}, assetIds: [] }
+    );
+    const options = { styleRef, brandRef, content: { titular: 'Titular en directo' } };
+    const draft = await service.preview('owner', template, options);
+    expect(draft.styleRef).toEqual(styleRef);
+    expect(draft.brandSnapshot?.ref).toEqual(brandRef);
+    expect(draft.scenes.map((s) => s.layers[0])).toMatchObject([
+      { text: 'Titular en directo' },
+      { text: 'Lo que viene después' },
+    ]);
+    expect(library.get).toHaveBeenCalledWith('owner', styleRef);
+    expect(template.structure?.styleRef).toBeNull();
+    expect(insert).not.toHaveBeenCalled();
+    await expect(
+      service.preview('owner', template, { content: { titular: 42 } })
+    ).rejects.toThrow();
+    await expect(
+      service.instantiate('owner', {
+        ...options,
+        templateRef: { id: template.id, version: template.version },
+        engine: 'remotion',
+      })
+    ).rejects.toThrow(/obligatorios/);
+  });
   it('creates fresh scenes, layers and cues, applies slot text and preserves external pins', async () => {
     const { service, template } = setup();
     const input = {

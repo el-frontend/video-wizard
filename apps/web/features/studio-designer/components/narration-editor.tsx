@@ -1,11 +1,23 @@
 import { useId } from 'react';
+import Link from 'next/link';
+import { projectViewUrl } from './project-navigation';
 import type { Scene } from '@workspace/video-project';
 import type { CommandHandler } from '../lib/editor-commands';
 
-export function NarrationEditor({ scene, onCommand }: { scene: Scene; onCommand: CommandHandler }) {
+export function NarrationEditor({
+  scene,
+  onCommand,
+  expanded = false,
+  project,
+}: {
+  scene: Scene;
+  onCommand: CommandHandler;
+  expanded?: boolean;
+  project?: string;
+}) {
   const id = useId();
   return (
-    <details className="edit-section">
+    <details className="edit-section" open={expanded || undefined}>
       <summary>Guion de la escena</summary>
       <div className="edit-field">
         <label htmlFor={id + '-headline'}>Titular</label>
@@ -34,12 +46,11 @@ export function NarrationEditor({ scene, onCommand }: { scene: Scene; onCommand:
           Toma pendiente de actualizar.
         </p>
       )}
-      <button type="button" className="edit-button" disabled aria-describedby={id + '-voice'}>
-        Solicitar voz
-      </button>
-      <p className="edit-note" id={id + '-voice'}>
-        La solicitud estará disponible con la conexión al asistente.
-      </p>
+      {project && (
+        <Link className="cb-quiet" href={projectViewUrl(project)}>
+          Abrir conversación
+        </Link>
+      )}
     </details>
   );
 }

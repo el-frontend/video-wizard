@@ -23,7 +23,7 @@ def machine(monkeypatch):
             exp=now + 300,
             **defaults,
         )
-        if scope in ("source.download", "download.read"):
+        if scope in ("source.download", "download.read", "voice.transcribe"):
             del claims["assetId"]
         claims.update(changes)
         return {

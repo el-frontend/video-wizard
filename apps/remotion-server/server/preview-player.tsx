@@ -74,7 +74,9 @@ export function mountPreview(props: ProjectCompositionProps) {
         fps={fps}
         compositionWidth={width}
         compositionHeight={height}
-        controls={!root.dataset.check}
+        controls={
+          !root.dataset.check && new URLSearchParams(location.search).get('controls') !== '0'
+        }
         style={{ width: '100%', height: '100%' }}
       />
     );

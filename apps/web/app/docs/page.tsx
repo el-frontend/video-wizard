@@ -69,6 +69,11 @@ const tools = [
     text: 'Transcribe un archivo o un video de YouTube, corrige el texto y los tiempos, y elige una plantilla. Descarga SRT, VTT o un video con subtítulos.',
   },
   {
+    href: '/herramientas/voz',
+    title: 'Cabina de voz',
+    text: 'Conecta tu clave de ElevenLabs en Ajustes de cuenta. Elige una voz, ajusta el tono y la velocidad y convierte hasta 600 caracteres de texto en un MP3. La toma se guarda en Recursos.',
+  },
+  {
     href: '/video-wizard',
     title: 'Análisis de video',
     text: 'Detecta momentos destacados a partir de un video transcrito y prepara clips. El análisis usa una clave de OpenAI configurada en el servidor.',
@@ -96,6 +101,9 @@ const mcpTools = [
     'Lee el encargo, la selección del editor, el motor y la revisión asociada.',
   ],
   ['studio_read_project', 'Consulta el contexto del proyecto y sus escenas y capas.'],
+  ['studio_read_creative_chat', 'Lee los turnos de la conversación vinculada.'],
+  ['studio_reply_creative_chat', 'Devuelve la respuesta al chat del proyecto.'],
+  ['studio_upload_creative_asset', 'Registra un archivo generado por la sesión en Recursos.'],
   [
     'studio_read_source_ranges',
     'Consulta la fuente, su duración medida y los subtítulos disponibles para una solicitud de Shorts.',
@@ -224,7 +232,7 @@ export default function DocumentationPage() {
                 <strong>Prepara un fragmento.</strong> Abre <Link href="/shorts">Shorts</Link>,
                 selecciona un video y marca un rango. Elige el formato y crea el proyecto. También
                 puedes empezar desde <Link href="/templates">Plantillas</Link> o{' '}
-                <Link href="/projects#new-project">Nuevo proyecto</Link>.
+                <Link href="/projects/new">Nuevo proyecto</Link>.
               </li>
               <li>
                 <strong>Edita y exporta.</strong> Abre el proyecto en el Diseñador. Revisa la vista
@@ -316,18 +324,15 @@ export default function DocumentationPage() {
             </p>
             <ol className={styles.steps}>
               <li>
-                <strong>Registra una conversación.</strong> Con Codex, usa{' '}
-                <code>pnpm companion bind codex --session-file RUTA</code> y un JSON privado con{' '}
-                <code>codexThreadId</code> y <code>workspace</code>. Cuando la CLI autenticada de
-                Claude permita ejecución local, <code>pnpm companion bind claude</code> crea una
-                sesión gestionada.
+                <strong>Abre el chat del proyecto.</strong> Desde{' '}
+                <Link href="/create">Crear con un agente</Link>, escribe tu idea. En Sesión, elige
+                Codex o Claude Code y copia el comando de conexión para ejecutarlo en el equipo
+                donde usas la CLI.
               </li>
               <li>
-                <strong>Vincúlala al proyecto.</strong> En el Diseñador, abre{' '}
-                <strong>Vincular una conversación</strong>, descarga el permiso y empareja el
-                vínculo con el origen local del editor. Crea una solicitud de Storyboard o
-                Componente en <strong>Asistente de la conversación</strong> y despáchala con el
-                companion.
+                <strong>Vincula la conversación.</strong> Genera el código en Cabina y pégalo en la
+                terminal cuando el companion lo pida. Indica la conversación que quieres usar y deja
+                la terminal abierta para que las respuestas vuelvan al chat.
               </li>
               <li>
                 <strong>Conecta el MCP.</strong> Establece <code>VIDEO_WIZARD_CHECKOUT</code> a la
@@ -335,19 +340,6 @@ export default function DocumentationPage() {
                 Usa el mismo checkout y directorio privado del companion.
               </li>
             </ol>
-            <p>
-              Usa el identificador del vínculo en <code>B</code>, el del proyecto en <code>P</code>,
-              el origen canónico del editor en <code>O</code> y la ruta del permiso descargado en{' '}
-              <code>PERMISO</code>.
-            </p>
-            <CodeExample
-              label="Emparejar y despachar la solicitud"
-              lines={[
-                'chmod 600 "$PERMISO"',
-                'pnpm companion pair --binding-id "$B" --origin "$O" --file "$PERMISO"',
-                'pnpm companion dispatch --binding-id "$B" --project-id "$P"',
-              ]}
-            />
             <CodeExample
               label="Configurar MCP en Codex"
               lines={[

@@ -143,6 +143,7 @@ export const ProjectDraftSchema = z
     schemaVersion: z.literal(1),
     id: IdSchema,
     title: IdSchema,
+    coverAssetId: z.uuid().optional(),
     engine: EngineIdSchema,
     canvas: CanvasSchema,
     durationMs: MillisecondsSchema,

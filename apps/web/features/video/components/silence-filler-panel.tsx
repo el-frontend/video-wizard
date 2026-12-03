@@ -123,32 +123,32 @@ export function SilenceFillerPanel({
   if (subtitles.length === 0) return null;
 
   return (
-    <Card className="p-4 space-y-3">
+    <Card className="production-cleanup p-4 space-y-3">
       {/* Summary */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-muted-foreground" />
-          <span className="text-sm font-medium">Cleanup Tools</span>
+          <span className="text-sm font-medium">Revisión de la transcripción</span>
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           {result.silenceCount > 0 && (
             <Badge variant="secondary" className="text-xs">
-              {result.silenceCount} silence{result.silenceCount !== 1 ? 's' : ''} (
+              {result.silenceCount} silencio{result.silenceCount !== 1 ? 's' : ''} (
               {formatDuration(result.totalSilenceDuration)})
             </Badge>
           )}
           {result.fillerCount > 0 && (
             <Badge variant="default" className="text-xs">
-              {result.fillerCount} filler{result.fillerCount !== 1 ? 's' : ''}
+              {result.fillerCount} muletilla{result.fillerCount !== 1 ? 's' : ''}
             </Badge>
           )}
           {result.shortSegmentCount > 0 && (
             <Badge variant="destructive" className="text-xs">
-              {result.shortSegmentCount} short
+              {result.shortSegmentCount} breves
             </Badge>
           )}
           {!hasIssues && (
-            <span className="text-green-600 dark:text-green-400">No issues detected</span>
+            <span className="text-green-600 dark:text-green-400">Sin incidencias</span>
           )}
         </div>
       </div>
@@ -158,7 +158,7 @@ export function SilenceFillerPanel({
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="default" onClick={handleAutoCleanAll} disabled={disabled}>
             <Sparkles className="w-3.5 h-3.5 mr-1.5" />
-            Auto-Clean All
+            Aplicar limpieza
           </Button>
           {result.fillerCount > 0 && (
             <>
@@ -169,11 +169,11 @@ export function SilenceFillerPanel({
                 disabled={disabled}
               >
                 <Type className="w-3.5 h-3.5 mr-1.5" />
-                Clean Filler Text
+                Corregir muletillas
               </Button>
               <Button size="sm" variant="outline" onClick={handleRemoveFillers} disabled={disabled}>
                 <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-                Remove Filler Segments
+                Quitar segmentos con muletillas
               </Button>
             </>
           )}
@@ -185,7 +185,7 @@ export function SilenceFillerPanel({
               disabled={disabled}
             >
               <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-              Remove Short Segments
+              Quitar segmentos cortos
             </Button>
           )}
         </div>
@@ -200,7 +200,7 @@ export function SilenceFillerPanel({
             onClick={() => setShowIssues(!showIssues)}
           >
             {showIssues ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            {totalIssues} issue{totalIssues !== 1 ? 's' : ''} detected
+            {totalIssues} incidencia{totalIssues !== 1 ? 's' : ''}
           </button>
 
           {showIssues && (
@@ -208,14 +208,18 @@ export function SilenceFillerPanel({
               <div className="space-y-1">
                 {result.issues.map((issue, idx) => (
                   <div
-                    key={`${issue.type}-${issue.segmentIndex}-${idx}`}
+                    key={`${issue.type === 'silence' ? 'Silencio' : issue.type === 'filler' ? 'Muletilla' : 'Segmento corto'}-${issue.segmentIndex}-${idx}`}
                     className="flex items-center justify-between gap-2 p-2 rounded-md hover:bg-muted/50 text-sm"
                   >
                     <div className="flex items-center gap-2 flex-1 min-w-0">
                       <Badge variant={getBadgeVariant(issue.type)} className="text-xs shrink-0">
                         <span className="flex items-center gap-1">
                           {getIssueIcon(issue.type)}
-                          {issue.type}
+                          {issue.type === 'silence'
+                            ? 'Silencio'
+                            : issue.type === 'filler'
+                              ? 'Muletilla'
+                              : 'Segmento corto'}
                         </span>
                       </Badge>
                       <span className="truncate text-muted-foreground">{issue.description}</span>
@@ -247,15 +251,16 @@ export function SilenceFillerPanel({
           onClick={() => setShowSettings(!showSettings)}
         >
           <Settings2 className="w-3.5 h-3.5" />
-          Settings
+          Ajustes
         </button>
 
         {showSettings && (
           <div className="mt-2 space-y-3 p-3 rounded-md bg-muted/30">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs">Silence threshold (ms)</Label>
+                <Label className="text-xs">Umbral de silencio (ms)</Label>
                 <Input
+                  aria-label="Umbral de silencio (ms)"
                   type="number"
                   min={100}
                   max={5000}
@@ -272,8 +277,9 @@ export function SilenceFillerPanel({
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Min segment duration (ms)</Label>
+                <Label className="text-xs">Duración mínima (ms)</Label>
                 <Input
+                  aria-label="Duración mínima (ms)"
                   type="number"
                   min={50}
                   max={2000}

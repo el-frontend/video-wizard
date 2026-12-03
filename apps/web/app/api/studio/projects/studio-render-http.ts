@@ -2,6 +2,8 @@ import { requireAuth, UnauthorizedError } from '@/server/lib/auth';
 import { ValidationError } from '@/server/lib/utils';
 import { ConflictError, ProjectNotFoundError } from '@/server/services/studio/project-service';
 import { StudioRenderError } from '@/server/services/studio/remotion-service';
+import { AssetNotFoundError } from '@/server/services/studio/asset-service';
+import { LibraryNotFoundError } from '@/server/services/studio/library-service';
 
 export async function engineResponse(
   request: Request,
@@ -46,7 +48,12 @@ async function authorizedEngineResponse(
       );
     if (error instanceof UnauthorizedError)
       return Response.json({ error: 'Inicia sesión para acceder.' }, { status: 401 });
-    if (error instanceof ValidationError || error instanceof ProjectNotFoundError)
+    if (
+      error instanceof ValidationError ||
+      error instanceof ProjectNotFoundError ||
+      error instanceof LibraryNotFoundError ||
+      error instanceof AssetNotFoundError
+    )
       return Response.json(
         { error: error.message },
         { status: error instanceof ValidationError ? 400 : 404 }

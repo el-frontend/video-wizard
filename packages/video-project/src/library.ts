@@ -88,6 +88,28 @@ export const TemplateStructureSchema = z.strictObject({
   slots: dictionary(TemplateSlotSchema),
 });
 export type TemplateStructure = z.infer<typeof TemplateStructureSchema>;
+export const TemplateOptionsSchema = z.strictObject({
+  styleRef: LibraryRefSchema.nullable().optional(),
+  brandRef: LibraryRefSchema.nullable().optional(),
+  content: JsonObjectSchema.optional(),
+});
+export type TemplateOptions = z.infer<typeof TemplateOptionsSchema>;
+export const TemplatePreviewDraftSchema = z.strictObject({
+  engine: EngineIdSchema,
+  structure: TemplateStructureSchema,
+});
+export type TemplatePreviewDraft = z.infer<typeof TemplatePreviewDraftSchema>;
+export function templateAssetIds(structure: TemplateStructure, existing: readonly string[] = []) {
+  const ids = new Set(existing);
+  for (const layer of [
+    ...structure.globalAudio,
+    ...structure.scenes.flatMap((scene) => scene.layers),
+  ]) {
+    if ('assetId' in layer) ids.add(layer.assetId);
+    if (layer.type === 'video' && layer.playbackVariant) ids.add(layer.playbackVariant.assetId);
+  }
+  return [...ids];
+}
 export type TemplateSlot = z.infer<typeof TemplateSlotSchema>;
 export type StyleFamily = z.infer<typeof StyleFamilySchema>;
 const entry = { ...LibraryRefSchema.shape, name: IdSchema, assetIds: z.array(IdSchema) };

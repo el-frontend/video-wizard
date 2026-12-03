@@ -13,3 +13,6 @@ export * from './studio-assets';
 export * from './studio-libraries';
 export * from './studio-proposals';
 export * from './studio-requests';
+
+export * from './studio-creative-turns';
+export * from './studio-voice';

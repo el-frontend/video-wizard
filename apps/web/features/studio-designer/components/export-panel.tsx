@@ -20,14 +20,16 @@ export function ExportPanel({
   disabled,
   prepare,
   dirty = false,
+  standalone = false,
 }: {
   projectId: string;
   revision: string;
   disabled: boolean;
   prepare?: () => Promise<{ revision: string } | null>;
   dirty?: boolean;
+  standalone?: boolean;
 }) {
-  const [open, setOpen] = useState(false),
+  const [open, setOpen] = useState(standalone),
     [items, setItems] = useState<ExportJob[]>([]),
     [version, refresh] = useState(0),
     [busy, setBusy] = useState(false),
@@ -98,7 +100,7 @@ export function ExportPanel({
     }
   }
   return (
-    <details className="edit-panel" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details className="edit-panel" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="cursor-pointer">Exportaciones</summary>
       <div className="edit-actions">
         <button
@@ -142,7 +144,7 @@ export function ExportPanel({
             )}
             {job.error && <p>{job.error}</p>}
             {job.artifacts.length > 0 && (
-              <div className="edit-actions">
+              <div className="edit-actions cb-export-files">
                 {job.artifacts.map((a) => (
                   <a className="edit-button" key={a.name} href={a.url} download>
                     {a.name === 'video.mp4'

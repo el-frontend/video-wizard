@@ -21,6 +21,7 @@ export const CompanionRequestSchema = z.strictObject({
   selection: EditorSelectionSchema,
   kind: z.enum(['feedback', 'voice', 'component', 'storyboard', 'shorts']),
   message: z.string(),
+  creative: z.literal(true).optional(),
   status: z.enum([
     'created',
     'sending',
@@ -65,6 +66,7 @@ export const CompanionRequestInputSchema = CompanionRequestSchema.pick({
   kind: true,
   selection: true,
   message: true,
+  creative: true,
   idempotencyKey: true,
   sourceAssetId: true,
 }).extend({

@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from '@workspace/ui/components/dialog';
 import { Loader2, Save } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { editSubtitleText } from '../lib/legacy-timing';
 import { getAspectClass } from '../lib/aspect-ratios';
 import type { AspectRatio, SubtitleSegment, SubtitleTemplate } from '../types';
@@ -42,7 +42,12 @@ interface ClipEditModalProps {
  * - Template selector at the top
  * - Save triggers preview update (no server render yet)
  */
-export function ClipEditModal({
+export function ClipEditModal(props: ClipEditModalProps) {
+  if (!props.open) return null;
+  return <ClipDraft key={props.videoUrl} {...props} />;
+}
+
+function ClipDraft({
   open,
   onClose,
   clipIndex,
@@ -58,14 +63,6 @@ export function ClipEditModal({
   const [editedSubtitles, setEditedSubtitles] = useState<SubtitleSegment[]>(subtitles);
   const [selectedTemplate, setSelectedTemplate] = useState<SubtitleTemplate>(initialTemplate);
   const [isSaving, setIsSaving] = useState(false);
-
-  // Reset state when modal opens with new data using useEffect
-  useEffect(() => {
-    if (open) {
-      setEditedSubtitles(subtitles);
-      setSelectedTemplate(initialTemplate);
-    }
-  }, [open, subtitles, initialTemplate]);
 
   // Format timestamp for display
   const formatTime = (seconds: number) => {
@@ -95,16 +92,21 @@ export function ClipEditModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-6xl max-w-[calc(100%-2rem)] max-h-[90vh] overflow-hidden flex flex-col p-6">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogContent className="production-clip-dialog sm:max-w-6xl max-w-[calc(100%-2rem)] max-h-[90vh] overflow-y-auto flex flex-col p-4 md:p-6">
         <DialogHeader className="pb-4">
-          <DialogTitle>Edit Clip {clipIndex + 1}</DialogTitle>
+          <DialogTitle>Editar recorte {clipIndex + 1}</DialogTitle>
           <DialogDescription>{clipSummary}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex gap-6 flex-1 min-h-0">
+        <div className="grid gap-5 md:grid-cols-2 min-h-0">
           {/* Left: Video Preview - Takes all available height */}
-          <div className="shrink-0 flex flex-col" style={{ width: '420px' }}>
+          <div className="min-w-0 w-full max-w-96 mx-auto">
             <div
               className={`${getAspectClass(aspectRatio)} rounded-lg overflow-hidden bg-black w-full`}
             >
@@ -121,7 +123,7 @@ export function ClipEditModal({
           </div>
 
           {/* Right: Controls and Subtitle Editor */}
-          <div className="flex-1 flex flex-col min-h-0 min-w-0">
+          <div className="flex flex-col min-h-0 min-w-0">
             {/* Template Selector */}
             <SubtitleTemplateSelector
               value={selectedTemplate}
@@ -134,10 +136,10 @@ export function ClipEditModal({
               <div className="space-y-3">
                 <div className="flex items-center justify-between mb-4 sticky top-0 bg-background z-10 pb-2">
                   <h3 className="font-semibold text-sm text-muted-foreground">
-                    Subtitles ({editedSubtitles.length})
+                    Subtítulos ({editedSubtitles.length})
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    Edit the text - preview updates in real-time
+                    La vista previa se actualiza al editar.
                   </p>
                 </div>
 
@@ -165,7 +167,8 @@ export function ClipEditModal({
                       value={subtitle.text}
                       onChange={(e) => handleSubtitleEdit(index, e.target.value)}
                       className="w-full min-h-15 p-2 text-sm border rounded resize-none focus:outline-none focus:ring-2 focus:ring-primary"
-                      placeholder="Enter subtitle text..."
+                      aria-label={'Texto del subtítulo ' + (index + 1)}
+                      placeholder="Escribe el subtítulo…"
                     />
                   </div>
                 ))}
@@ -176,18 +179,18 @@ export function ClipEditModal({
 
         <DialogFooter className="mt-4">
           <Button variant="outline" onClick={onClose} disabled={isSaving}>
-            Cancel
+            Cancelar
           </Button>
           <Button onClick={handleSave} disabled={isSaving}>
             {isSaving ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Saving...
+                Guardando…
               </>
             ) : (
               <>
                 <Save className="w-4 h-4 mr-2" />
-                Save Changes
+                Guardar cambios
               </>
             )}
           </Button>

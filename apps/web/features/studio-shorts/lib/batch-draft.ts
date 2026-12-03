@@ -14,7 +14,8 @@ const batchSchema = z.object({
 });
 
 export const rangeSettingsSchema = z.object({
-  rows: z.array(z.object({ id: z.string(), start: z.string(), end: z.string() })).min(1),
+  rows: z.array(z.object({ id: z.string(), start: z.string(), end: z.string() })),
+  marksSeconds: z.object({ start: z.string(), end: z.string() }).optional(),
   engine: EngineIdSchema,
   ratio: z.enum(['9:16', '1:1', '4:5', '16:9']),
   fit: z.enum(['cover', 'contain']),

@@ -1,3 +1,4 @@
+import { CreativeTurnConflict } from '@/server/services/studio/creative-chat-service';
 import { ExportKeyCollision } from '@/server/services/studio/export-service';
 import { CapabilityError, RequestCollision } from '@/server/services/studio/request-service';
 import { NextResponse } from 'next/server';
@@ -56,6 +57,7 @@ export async function studioResponse<T>(action: () => Promise<T>, status = 200) 
     if (
       error instanceof LibraryConflictError ||
       error instanceof RequestCollision ||
+      error instanceof CreativeTurnConflict ||
       error instanceof ExportKeyCollision
     )
       return NextResponse.json({ success: false, error: error.message }, { status: 409 });

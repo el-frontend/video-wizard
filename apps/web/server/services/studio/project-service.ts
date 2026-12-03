@@ -5,6 +5,7 @@ import { LibraryService } from './library-service';
 import { randomUUID } from 'node:crypto';
 import {
   validComponentProps,
+  CreativeMessageSchema,
   EngineIdSchema,
   IdSchema,
   ImportContextSchema,
@@ -17,12 +18,14 @@ import {
   type ProjectRecord,
   type ProjectSummary,
 } from '@workspace/video-project';
-import { and, desc, eq, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, like, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { db } from '@/server/db';
 import {
+  studioAssets,
   studioLibraries,
+  studioCreativeTurns,
   studioImports,
   studioProjectRevisions,
   studioProjects,
@@ -41,6 +44,7 @@ const currentRevisionJoin = and(
 const createInput = z.strictObject({
   title: IdSchema.trim(),
   engine: EngineIdSchema,
+  firstIdea: CreativeMessageSchema.optional(),
   canvas: ProjectDraftSchema.shape.canvas.default({ width: 1080, height: 1920, fps: 30 }),
 });
 const saveInput = z.strictObject({ baseRevision: IdSchema, document: ProjectDraftSchema });
@@ -160,6 +164,20 @@ async function insertRevision(
   operation: RevisionOperation,
   importContext?: ImportContext | null
 ): Promise<ProjectRecord> {
+  if (document.coverAssetId) {
+    const [cover] = await db
+      .select({ id: studioAssets.id })
+      .from(studioAssets)
+      .where(
+        and(
+          eq(studioAssets.id, document.coverAssetId),
+          eq(studioAssets.ownerId, ownerId),
+          like(studioAssets.mediaType, 'image/%')
+        )
+      );
+    if (!cover)
+      throw new ValidationError('Selecciona una imagen de tu biblioteca para la portada.');
+  }
   const [snapshot] = await db
     .insert(studioProjectRevisions)
     .values({
@@ -226,14 +244,14 @@ export class ProjectService {
   ) {}
 
   async create(ownerId: string, input: unknown): Promise<ProjectRecord> {
-    const { title, engine, canvas } = parseInput(
+    const { title, engine, canvas, firstIdea } = parseInput(
       createInput,
       input,
       'Los datos del proyecto no son válidos.'
     );
     const document: ProjectDraft = {
       schemaVersion: 1,
-      id: randomUUID(),
+      id: firstIdea?.id ?? randomUUID(),
       title,
       engine,
       canvas,
@@ -244,7 +262,55 @@ export class ProjectService {
       styleRef: null,
       brandSnapshot: null,
     };
-    return this.createFromDocument(ownerId, document);
+    if (!firstIdea) return this.createFromDocument(ownerId, document);
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${document.id}, 0))`);
+      const [previous] = await tx
+        .select({ id: studioProjects.id })
+        .from(studioProjects)
+        .where(eq(studioProjects.id, document.id));
+      if (previous) {
+        const [idea] = await tx
+          .select({ prompt: studioCreativeTurns.prompt, original: studioProjectRevisions.document })
+          .from(studioCreativeTurns)
+          .innerJoin(
+            studioProjectRevisions,
+            and(
+              eq(studioProjectRevisions.projectId, studioCreativeTurns.projectId),
+              eq(studioProjectRevisions.authorId, studioCreativeTurns.ownerId),
+              eq(studioProjectRevisions.sequence, 1)
+            )
+          )
+          .where(
+            and(
+              eq(studioCreativeTurns.projectId, document.id),
+              eq(studioCreativeTurns.ownerId, ownerId),
+              eq(studioCreativeTurns.id, firstIdea.id)
+            )
+          );
+        if (
+          !idea ||
+          idea.prompt !== firstIdea.message ||
+          idea.original.title !== title ||
+          idea.original.engine !== engine ||
+          idea.original.canvas.width !== canvas.width ||
+          idea.original.canvas.height !== canvas.height ||
+          idea.original.canvas.fps !== canvas.fps
+        )
+          throw new ValidationError('Este identificador ya corresponde a otro proyecto.');
+        return toRecord(ownerId, await currentRevision(tx, ownerId, document.id));
+      }
+      const record = await insertProject(tx, ownerId, document, 'create');
+      await tx.insert(studioCreativeTurns).values({
+        id: firstIdea.id,
+        projectId: document.id,
+        ownerId,
+        source: 'studio',
+        prompt: firstIdea.message,
+        status: 'draft',
+      });
+      return record;
+    });
   }
 
   async createFromDocument(ownerId: string, input: ProjectDraft): Promise<ProjectRecord> {
@@ -268,6 +334,14 @@ export class ProjectService {
     return toRecord(ownerId, await currentRevision(this.db, ownerId, id));
   }
 
+  async getRevision(ownerId: string, id: string, revision: string): Promise<ProjectRecord> {
+    if (!uuidSchema.safeParse(revision).success) throw new ProjectNotFoundError();
+    await currentRevision(this.db, ownerId, id);
+    const snapshot = await revisionForProject(this.db, id, revision);
+    if (!snapshot) throw new ProjectNotFoundError('Revisión no encontrada.');
+    return toRecord(ownerId, snapshot);
+  }
+
   async list(ownerId: string, cursor?: string): Promise<ProjectPage> {
     const { authorId, createdAt, document, projectId, revision } = studioProjectRevisions;
     // Use the precision of the ISO timestamp exposed in ProjectSummary.
@@ -286,19 +360,27 @@ export class ProjectService {
     }
 
     const rows = await this.db
-      .select({ document, revision, createdAt })
+      .select({
+        document,
+        revision,
+        createdAt,
+        readOnly: sql<boolean>`coalesce(${studioProjectRevisions.importContext}->>'mode' = 'original', false)`,
+      })
       .from(studioProjects)
       .innerJoin(studioProjectRevisions, currentRevisionJoin)
       .where(and(eq(studioProjects.ownerId, ownerId), before))
       .orderBy(desc(updatedAt), desc(studioProjects.id))
       .limit(PROJECT_PAGE_SIZE + 1);
     const items = rows.slice(0, PROJECT_PAGE_SIZE).map(
-      ({ document, revision, createdAt }): ProjectSummary => ({
+      ({ document, revision, createdAt, readOnly }): ProjectSummary => ({
         id: document.id,
         title: document.title,
         engine: document.engine,
         canvas: document.canvas,
         durationMs: document.durationMs,
+        ...(document.coverAssetId && { coverAssetId: document.coverAssetId }),
+        sceneCount: document.scenes.length,
+        readOnly,
         revision,
         updatedAt: createdAt.toISOString(),
       })

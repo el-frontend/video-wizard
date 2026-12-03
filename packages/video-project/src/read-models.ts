@@ -3,9 +3,12 @@ import type { ProjectDraft, ProjectRecord } from './schema';
 
 export type ProjectSummary = Pick<
   ProjectDraft,
-  'id' | 'title' | 'engine' | 'canvas' | 'durationMs'
+  'id' | 'title' | 'engine' | 'canvas' | 'durationMs' | 'coverAssetId'
 > &
-  Pick<ProjectRecord, 'revision' | 'updatedAt'>;
+  Pick<ProjectRecord, 'revision' | 'updatedAt'> & {
+    sceneCount?: number;
+    readOnly?: boolean;
+  };
 
 export interface ProjectPage {
   items: ProjectSummary[];

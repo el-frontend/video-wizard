@@ -9,6 +9,40 @@ import {
 import { checkLayerRange, type CommandHandler } from '../lib/editor-commands';
 import { NumberField } from './number-field';
 
+type FindAsset = (id: string) => AssetDescriptor | null | undefined;
+
+function previewSceneDuration(
+  document: ProjectDraft,
+  scene: Scene,
+  asset: FindAsset,
+  durationMs: number
+) {
+  if (durationMs === scene.durationMs) return null;
+  const command = { type: 'set-scene-duration' as const, sceneId: scene.id, durationMs };
+  try {
+    const preview = applyCommand(document, command);
+    if (durationMs > scene.durationMs) {
+      for (const layer of scene.layers) {
+        if (layer.endAnchor !== 'scene-end' || !('sourceInMs' in layer)) continue;
+        const error = checkLayerRange(
+          layer,
+          { endMs: Math.max(durationMs, layer.endMs) },
+          asset(layer.assetId)?.durationMs
+        );
+        if (error) return { error };
+      }
+    }
+    return { preview, command };
+  } catch (cause) {
+    return {
+      error:
+        cause instanceof RangeError
+          ? cause.message
+          : 'La duración excede el intervalo permitido del proyecto.',
+    };
+  }
+}
+
 export function SceneExtension({
   document,
   scene,
@@ -17,37 +51,15 @@ export function SceneExtension({
 }: {
   document: ProjectDraft;
   scene: Scene;
-  asset: (id: string) => AssetDescriptor | null | undefined;
+  asset: FindAsset;
   onCommand: CommandHandler;
 }) {
   const [proposal, setProposal] = useState<number | null>(null);
   const durationMs = proposal ?? scene.durationMs;
-  const edit = useMemo(() => {
-    if (durationMs === scene.durationMs) return null;
-    const command = { type: 'set-scene-duration' as const, sceneId: scene.id, durationMs };
-    try {
-      const preview = applyCommand(document, command);
-      if (durationMs > scene.durationMs) {
-        for (const layer of scene.layers) {
-          if (layer.endAnchor !== 'scene-end' || !('sourceInMs' in layer)) continue;
-          const error = checkLayerRange(
-            layer,
-            { endMs: Math.max(durationMs, layer.endMs) },
-            asset(layer.assetId)?.durationMs
-          );
-          if (error) return { error };
-        }
-      }
-      return { preview, command };
-    } catch (cause) {
-      return {
-        error:
-          cause instanceof RangeError
-            ? cause.message
-            : 'La duración excede el intervalo permitido del proyecto.',
-      };
-    }
-  }, [document, scene, asset, durationMs]);
+  const edit = useMemo(
+    () => previewSceneDuration(document, scene, asset, durationMs),
+    [document, scene, asset, durationMs]
+  );
   const next = document.scenes[document.scenes.findIndex((s) => s.id === scene.id) + 1];
   return (
     <details className="edit-section">

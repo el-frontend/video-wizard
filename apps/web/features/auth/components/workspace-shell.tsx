@@ -2,7 +2,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Card } from '@workspace/ui/components/card';
-import { AppSidebar } from '@/components/layout/app-sidebar';
+import { AppNavigation } from '@/components/layout/app-navigation';
+import Link from 'next/link';
+import { LogOut } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import {
   bindWorkspaceSession,
@@ -17,10 +19,12 @@ type WorkspaceUser = { id: string; name: string | null; email: string | null };
 export function WorkspaceShell({
   user,
   sessionId,
+  projectId,
   children,
 }: {
   user: WorkspaceUser;
   sessionId: string;
+  projectId?: string;
   children: ReactNode;
 }) {
   const live = authClient.useSession();
@@ -70,8 +74,7 @@ export function WorkspaceShell({
       setLocked(false);
       window.dispatchEvent(new Event(sessionEvents.restored));
     } else if (!live.isPending && !live.data && (!live.error || live.error.status === 401)) {
-      suspendWorkspace();
-      setLocked(true);
+      window.dispatchEvent(new Event(sessionEvents.expired));
     }
   }, [differentOwner, live.data, live.isPending, live.error, user.id]);
   useEffect(() => {
@@ -132,20 +135,36 @@ export function WorkspaceShell({
   return (
     <>
       <div hidden={locked} inert={locked || busy}>
-        <div className="flex h-dvh flex-col overflow-hidden md:flex-row">
-          <AppSidebar
-            userLabel={user.name || user.email || 'Mi cuenta'}
-            onSignOut={signOut}
-            busy={busy}
-          />
-          <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="cb-shell">
+          <AppNavigation projectId={projectId} />
+          <main id="workspace" tabIndex={-1} className="cb-workspace">
             {error && (
               <p role="alert" className="studio-warning m-4">
                 {error}
               </p>
             )}
-            <div className="container mx-auto p-4 md:p-6">{children}</div>
+            {children}
           </main>
+          <footer className="cb-footer">
+            <div className="cb-footer-inner">
+              <span>Video Wizard / Cabina</span>
+              <nav aria-label="Pie de página">
+                <Link href="/vistas">Mapa de vistas</Link>
+                <Link href="/docs">Documentación</Link>
+                <Link href="/sesion">Sesiones del agente</Link>
+                <Link href="/settings">Ajustes de cuenta</Link>
+                <Link href="/cli/authorize">Acceso CLI</Link>
+              </nav>
+              <div className="cb-account">
+                <span title={user.email ?? undefined}>
+                  {user.name || user.email || 'Mi cuenta'}
+                </span>
+                <button type="button" onClick={signOut} disabled={busy}>
+                  <LogOut size={14} aria-hidden="true" /> Cerrar sesión
+                </button>
+              </div>
+            </div>
+          </footer>
         </div>
       </div>
       {locked && (

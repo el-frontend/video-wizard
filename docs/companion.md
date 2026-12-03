@@ -4,15 +4,13 @@ El panel **Asistente de la conversación** guarda una solicitud con la revisión
 
 ## Emparejar un vínculo existente
 
-En el diseñador, abre **Vincular una conversación** y descarga el permiso. Caduca en cinco minutos y se consume una vez. Guarda el archivo con permisos 0600. Ejecuta los comandos desde la raíz de Video Wizard. `$B` representa el ID público del vínculo existente, `$P` el proyecto y `$O` el origen canónico que se muestra en el navegador. Para el estudio local habitual el origen es `http://app.video-wizard.localhost:3000`.
+Abre **Sesión** en el proyecto y pulsa **Generar código**. Caduca en cinco minutos y se consume una vez. Ejecuta el comando desde la raíz de Video Wizard y pega el código cuando la terminal lo pida. `$B` representa el ID público de un vínculo local existente, `$PROVEEDOR` vale `codex` o `claude`, y `$O` es el origen que aparece en el comando de conexión del navegador. Para el estudio local habitual es `http://app.video-wizard.localhost:3000`.
 
 ```sh
-node scripts/local-studio.mjs companion migrate --binding-id "$B" --legacy-dir "$OLD"
-node scripts/local-studio.mjs companion pair --binding-id "$B" --origin "$O" --file "$PERMISO"
-node scripts/local-studio.mjs companion dispatch --binding-id "$B" --project-id "$P"
+node scripts/local-studio.mjs companion connect "$PROVEEDOR" --binding-id "$B" --origin "$O"
 ```
 
-El directorio anterior contiene `bindings/`. La migración copia y vuelve a leer el registro, comprueba el checkout y conserva el ID, el destino y la evidencia de Claude. Se puede repetir. La ubicación privada nueva es `.studio/companion`; puedes elegir otra con `--config-dir` o `STUDIO_COMPANION_DIR`. Usa la misma ubicación en los comandos posteriores. Elige un directorio separado del montaje indicado por `STUDIO_DATA_DIR` en la configuración de la web. La comprobación resuelve los enlaces simbólicos y exige que ambos árboles sean independientes. El montaje de medios del renderer y las credenciales de servicios quedan fuera de ese directorio.
+Si el vínculo está en un directorio anterior con `bindings/`, ejecuta primero `node scripts/local-studio.mjs companion migrate --binding-id "$B" --legacy-dir "$OLD"`. La migración comprueba el checkout y conserva el ID, el destino y la evidencia de Claude. Se puede repetir. La ubicación privada nueva es `.studio/companion`. Puedes elegir otra con `--config-dir` o `STUDIO_COMPANION_DIR`. Usa la misma ubicación en los comandos posteriores. Elige un directorio separado del montaje indicado por `STUDIO_DATA_DIR` en la configuración de la web. La comprobación resuelve los enlaces simbólicos y exige que ambos árboles sean independientes. El montaje de medios del renderer y las credenciales de servicios quedan fuera de ese directorio.
 
 Cada invocación de `dispatch` reclama una solicitud creada para ese proyecto y vínculo. Puedes especificar `--request-id "$R"` para una solicitud concreta. El recibo muestra si la conversación está en cola, en espera o si el transporte perdió la confirmación. Ante una entrega incierta, comprueba la conversación y el recibo. El companion mantiene el intento original para recibir su callback.
 
@@ -137,3 +135,56 @@ claude mcp add --transport stdio video-wizard -- pnpm --dir "$VIDEO_WIZARD_CHECK
 Proposal tools derive the renderer, request ID and base revision from the
 companion grant. Studio checks that the proposal matches the request. Use
 existing Studio assets and template references when assembling scenes.
+
+## Continuar un chat creativo de Studio
+
+En **Crear con un agente**, escribe la idea inicial, elige el motor y pulsa
+**Crear y conectar**. En **Sesión**, elige Codex o Claude Code y copia el
+comando de conexión en una terminal abierta desde el checkout de Video Wizard.
+Genera el código en el navegador y pégalo cuando la terminal lo pida. Para
+Codex, indica después el ID de la conversación. En Claude Code,
+**Continuar una conversación existente** añade `--resume-session` al
+comando. Pega el ID en la terminal. El companion envía un turno de
+verificación y comprueba que Claude confirmó ese mismo ID al iniciar y al
+responder. También puedes elegir **Abrir una conversación nueva**. Para
+reutilizar un vínculo local ya creado, usa el comando de **Emparejar un
+vínculo existente**.
+
+Si el navegador y la CLI están en otro equipo, abre **Estoy en otro equipo**
+y ejecuta primero el túnel que aparece allí. Deja abierta la terminal del
+companion. Cuando se vincula la primera sesión, el proyecto le entrega la
+idea inicial guardada. Puedes seguir la entrega desde el chat del proyecto
+y enviar los mensajes siguientes con **Enviar**. Video Wizard muestra las
+respuestas que devuelve la sesión con la autenticación de tu CLI.
+
+Usa el comando de despacho que aparece en el recibo para enviar un mensaje
+pendiente. Para despachar automáticamente los mensajes del proyecto, ejecuta
+en el equipo donde tienes la sesión:
+
+```sh
+node scripts/local-studio.mjs companion watch --binding-id "$B" --project-id "$P"
+```
+
+Si usas un directorio de configuración personalizado, añade `--config-dir`
+con el mismo valor usado al emparejar. Para MCP, conecta el servidor stdio
+con el UUID del recibo según **Start a creative session**. Envía la respuesta
+al chat antes de marcar la solicitud como completada. Puedes pedir
+propuestas de composición y recursos mediante las herramientas disponibles
+en la sesión. Revisa las propuestas y guarda las composiciones reutilizables
+desde **Copias y plantillas → Guardar como plantilla**.
+
+| Operación                         | MCP                                                  | CLI del companion                      |
+| --------------------------------- | ---------------------------------------------------- | -------------------------------------- |
+| Leer el hilo del Studio           | `studio_read_creative_chat`                          | `creative-history`                     |
+| Devolver un guion o una respuesta | `studio_reply_creative_chat`                         | `creative-reply --file RESPUESTA.json` |
+| Registrar un recurso local        | `studio_upload_creative_asset`                       | `creative-upload --file ARCHIVO`       |
+| Proponer cambios de composición   | `studio_stage_storyboard` o `studio_stage_component` | `proposal --file PROPUESTA.json`       |
+
+Las acciones CLI se ejecutan con
+`node scripts/local-studio.mjs companion action "$R" ACCIÓN`.
+El archivo privado de respuesta contiene `{"id":"UUID","message":"texto"}`.
+Reutiliza el mismo UUID al reintentar el envío. En MCP, coloca el recurso
+elegido en `creative-uploads/<request-id>/` dentro del directorio privado
+del companion y pasa solo `filename`. Los recursos cargados aparecen en la
+biblioteca y se pueden colocar usando el ID devuelto. El límite por carga
+creativa es 50 MiB.

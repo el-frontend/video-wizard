@@ -1,4 +1,4 @@
-import type { CaptionCue } from '@workspace/video-project';
+import type { CaptionCue, ProjectDraft } from '@workspace/video-project';
 import { decodeWebVttText, escapeWebVttText } from '@/lib/webvtt-text';
 import { checkCue, withLiteralWebVttText } from './caption-editing';
 
@@ -102,6 +102,37 @@ export function serializeCaptionFile(cues: CaptionCue[], format: Format): string
     ].join('\n');
   });
   return (format === 'vtt' ? 'WEBVTT\n\n' : '') + blocks.join('\n\n') + '\n';
+}
+export function serializeProjectCaptions(document: ProjectDraft, format: Format) {
+  const cues: CaptionCue[] = [];
+  let sceneStart = 0;
+  for (const scene of document.scenes) {
+    for (const layer of scene.layers) {
+      if (layer.type !== 'captions' || !layer.visible) continue;
+      const offset = sceneStart + layer.startMs;
+      for (const cue of layer.cues) {
+        if (layer.startMs + cue.endMs > Math.min(scene.durationMs, layer.endMs))
+          throw new RangeError('Ajusta los subtítulos que terminan fuera de su capa o escena.');
+        const timed = { ...cue, startMs: offset + cue.startMs, endMs: offset + cue.endMs };
+        if (format === 'vtt' && offset) {
+          // Timestamp tags use the WebVTT file clock. Escaped literal brackets remain text.
+          const source = serializeWebVttText(cue).replace(
+            /<((?:\d{2,}:)?[0-5]\d:[0-5]\d\.\d{3})>/gu,
+            (_, value: string) => '<' + formatTime(offset + timestamp(value, 'vtt'), 'vtt') + '>'
+          );
+          timed.vttSourceText = source;
+          timed.text = decodeWebVttText(source);
+        }
+        cues.push(timed);
+      }
+    }
+    sceneStart += scene.durationMs;
+  }
+  if (!cues.length) throw new RangeError('Añade una capa visible con subtítulos al proyecto.');
+  return serializeCaptionFile(
+    cues.sort((a, b) => a.startMs - b.startMs),
+    format
+  );
 }
 export async function readCaptionFile(file: File) {
   const extension = file.name.split('.').pop()?.toLowerCase();

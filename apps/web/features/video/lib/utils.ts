@@ -38,13 +38,13 @@ export function formatTranscriptForAI(
 export function validateVideoFile(file: File): { valid: boolean; error?: string } {
   // Validate file type
   if (!file.type.startsWith('video/')) {
-    return { valid: false, error: 'Please select a valid video file' };
+    return { valid: false, error: 'Selecciona un archivo de vídeo válido.' };
   }
 
-  // Validate file size (max 2GB)
+  // Validate file size (max 5 GB)
   const maxSize = 5 * 1024 * 1024 * 1024;
   if (file.size > maxSize) {
-    return { valid: false, error: 'File is too large. Maximum 5GB' };
+    return { valid: false, error: 'El vídeo supera el límite de 5 GB.' };
   }
 
   return { valid: true };
