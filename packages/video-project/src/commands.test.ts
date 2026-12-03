@@ -2,6 +2,16 @@ import { expect, test } from 'vitest';
 import { applyCommand, sceneStartMs, validateForExport } from './index';
 import { exampleProject } from './fixtures/projects';
 
+test('chooses and clears a catalog cover without changing the project timeline or assets', () => {
+  const initial = exampleProject();
+  const assetId = 'dc424c2d-7711-4469-b92f-1335f3ef928b';
+  expect(initial).not.toHaveProperty('coverAssetId');
+  const covered = applyCommand(initial, { type: 'set-cover', assetId });
+  expect(covered).toStrictEqual({ ...initial, coverAssetId: assetId });
+  expect(applyCommand(covered, { type: 'set-cover', assetId: null })).toStrictEqual(initial);
+  expect(initial).not.toHaveProperty('coverAssetId');
+});
+
 test('expands only the selected scene and its scene-end layers; global tracks keep absolute time', () => {
   const draft = exampleProject();
   const result = applyCommand(draft, { type: 'extend-scene', sceneId: 'intro', durationMs: 5000 });

@@ -12,7 +12,8 @@ import {
   EngineIdSchema,
   IdSchema,
   LibraryRefSchema,
-  JsonObjectSchema,
+  TemplateOptionsSchema,
+  templateAssetIds,
   ProjectDraftSchema,
   projectDurationMs,
   supportsStudioEngine,
@@ -23,6 +24,8 @@ import {
   type LibraryEntry,
   type ProjectDraft,
   type TemplateSlot,
+  type TemplateOptions,
+  type TemplatePreviewDraft,
 } from '@workspace/video-project';
 import { ValidationError } from '@/server/lib/utils';
 import { AssetNotFoundError, type AssetService } from './asset-service';
@@ -30,12 +33,9 @@ import { LibraryNotFoundError, type LibraryService } from './library-service';
 import { cropDiagnostics } from './short-provenance';
 import { ConflictError, type ProjectService } from './project-service';
 
-const instanceInput = z.strictObject({
+const instanceInput = TemplateOptionsSchema.extend({
   templateRef: LibraryRefSchema,
   engine: EngineIdSchema,
-  styleRef: LibraryRefSchema.nullable().optional(),
-  brandRef: LibraryRefSchema.nullable().optional(),
-  content: JsonObjectSchema.default({}),
 });
 const publishInput = z.strictObject({ name: IdSchema, baseRevision: IdSchema });
 function invalid(message: string): never {
@@ -147,10 +147,11 @@ export class TemplateService {
   private async materialize(
     owner: string,
     template: EntryOf<'template'>,
-    input?: z.infer<typeof instanceInput>
+    input: TemplateOptions = {},
+    requireAll = false
   ) {
     const doc = structureDocument(template);
-    if (!supportsStudioEngine(template, doc.engine) || (input && doc.engine !== input.engine))
+    if (!supportsStudioEngine(template, doc.engine))
       invalid('La plantilla no tiene implementación para este motor.');
     if (input?.styleRef !== undefined) doc.styleRef = input.styleRef;
     if (input?.brandRef) {
@@ -172,7 +173,16 @@ export class TemplateService {
       Object.keys(slots).some((k) => !Object.hasOwn(props, k))
     )
       invalid('Cada campo del manifiesto necesita un destino.');
-    if (input && !validComponentProps(content, template.manifest))
+    // A preview uses the template's own content for a required slot still being filled in.
+    const manifest = requireAll
+      ? template.manifest
+      : {
+          ...template.manifest,
+          props: Object.fromEntries(
+            Object.entries(props).filter(([key]) => Object.hasOwn(content, key))
+          ),
+        };
+    if (!validComponentProps(content, manifest))
       invalid(
         'El contenido incluye campos desconocidos, obligatorios sin completar o de tipo incorrecto.'
       );
@@ -232,8 +242,20 @@ export class TemplateService {
     if (issue) invalid(issue.message);
     return doc;
   }
-  async preview(owner: string, template: EntryOf<'template'>) {
-    return this.materialize(owner, template);
+  async preview(owner: string, template: EntryOf<'template'>, options?: TemplateOptions) {
+    return this.materialize(owner, template, options);
+  }
+  async previewDraft(owner: string, { engine, structure }: TemplatePreviewDraft) {
+    return this.materialize(owner, {
+      id: 'draft',
+      kind: 'template',
+      name: 'Plantilla',
+      version: 1,
+      engine,
+      assetIds: templateAssetIds(structure),
+      manifest: { version: 1, props: {} },
+      structure: { ...structure, slots: {} },
+    });
   }
   async compatible(owner: string, template: EntryOf<'template'>) {
     try {
@@ -259,7 +281,9 @@ export class TemplateService {
     const input = parsed.data,
       template = await this.library.get(owner, input.templateRef);
     if (template.kind !== 'template') invalid('Se requiere una plantilla.');
-    const doc = await this.materialize(owner, template, input);
+    if (input.engine !== template.engine)
+      invalid('La plantilla no tiene implementación para este motor.');
+    const doc = await this.materialize(owner, template, input, true);
     renewIds(doc);
     for (const scene of doc.scenes) scene.templateRef = input.templateRef;
     return doc;

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { AccessFrame } from '@/components/cabina/access-frame';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
@@ -68,6 +69,7 @@ export default async function AuthorizeCliPage({
         : result === 'invalid' || !validCode
           ? 'La solicitud no es válida o ya caducó. Vuelve a ejecutar el comando de inicio de sesión.'
           : null;
+  const entry = userCode === undefined && result === undefined;
   const identity = status ? null : await auth();
   const displayedAccount = identity?.user.id;
   async function submit(form: FormData) {
@@ -80,9 +82,25 @@ export default async function AuthorizeCliPage({
     '/signin?callbackUrl=' + encodeURIComponent(authorizePath + '?user_code=' + userCode);
 
   return (
-    <main className="mx-auto flex min-h-[60vh] w-full max-w-md flex-col justify-center gap-5 p-6">
-      <h1 className="text-2xl font-semibold">Autorizar Video Wizard CLI</h1>
-      {status ? (
+    <AccessFrame>
+      <h1>Autorizar Video Wizard CLI</h1>
+      {entry ? (
+        <form action={authorizePath} method="get" className="cb-code-form">
+          <p>Introduce el código que aparece al iniciar sesión en la terminal.</p>
+          <label htmlFor="device-code">Código del dispositivo</label>
+          <input
+            id="device-code"
+            name="user_code"
+            autoCapitalize="characters"
+            autoComplete="off"
+            pattern="[A-Z0-9]{4}-?[A-Z0-9]{4}"
+            placeholder="XXXX-XXXX"
+            required
+            maxLength={9}
+          />
+          <Button type="submit">Continuar</Button>
+        </form>
+      ) : status ? (
         <p role="status">{status}</p>
       ) : identity ? (
         <>
@@ -91,7 +109,9 @@ export default async function AuthorizeCliPage({
             Comprueba que este código coincide con el de tu terminal y autoriza solo si tú iniciaste
             la solicitud.
           </p>
-          <p className="font-mono text-xl font-semibold">{userCode}</p>
+          <p className="cb-pair-code" aria-label="Código del dispositivo">
+            {userCode}
+          </p>
           {result === 'account-changed' && (
             <p role="status">Tu cuenta cambió. Comprueba la cuenta actual antes de autorizar.</p>
           )}
@@ -116,6 +136,6 @@ export default async function AuthorizeCliPage({
           <Link href={signIn}>Iniciar sesión para continuar</Link>
         </Button>
       )}
-    </main>
+    </AccessFrame>
   );
 }

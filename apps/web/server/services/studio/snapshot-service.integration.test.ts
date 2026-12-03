@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { libraryKey } from '@workspace/render-contract';
 import type { LibraryEntry } from '@workspace/video-project';
 import { openStudioTestDb } from '@/test/studio-db';
+import { studioAssets } from '@/server/db/schema';
 import { AssetService } from './asset-service';
 import { LibraryService } from './library-service';
 import { ProjectNotFoundError, ProjectService } from './project-service';
@@ -19,6 +21,33 @@ beforeAll(async () => {
 afterAll(async () => {
   await database?.close();
   if (directory) await rm(directory, { recursive: true, force: true });
+});
+
+it('renders the same composition and dependencies for automatic and private project covers', async () => {
+  const owner = await database.createOwner();
+  const cover = randomUUID();
+  await database.db.insert(studioAssets).values({
+    ownerId: owner,
+    id: cover,
+    name: 'Portada',
+    mediaType: 'image/jpeg',
+    hash: 'c'.repeat(64),
+    sizeBytes: 32,
+    hasAudio: false,
+  });
+  const projects = new ProjectService(database.db);
+  const build = snapshotBuilder(
+    new AssetService(database.db, directory),
+    new LibraryService(database.db, directory)
+  );
+  const original = await projects.create(owner, { title: 'Documental', engine: 'remotion' });
+  const saved = await projects.save(owner, original.document.id, {
+    baseRevision: original.revision,
+    document: { ...original.document, coverAssetId: cover },
+  });
+  const originalRender = await build(owner, original);
+  expect(await build(owner, saved)).toStrictEqual({ ...originalRender, revision: saved.revision });
+  expect((await projects.get(owner, original.document.id)).document.coverAssetId).toBe(cover);
 });
 
 it('resolves immutable owner-scoped bytes after a newer publication', async () => {

@@ -10,6 +10,7 @@ import { buildSnapshot } from './snapshot-service';
 const request = z.strictObject({ baseRevision: IdSchema });
 const previewRequest = request.extend({
   document: ProjectDraftSchema.optional(),
+  savedSnapshot: z.literal(true).optional(),
   instance: z.uuidv4().optional(),
 });
 const projects = new ProjectService(db);
@@ -79,7 +80,12 @@ export async function startStudioView(
   const parsed = (kind === 'preview' ? previewRequest : request).safeParse(body);
   if (!parsed.success) throw new ValidationError('La solicitud de revisión no es válida.');
   signal?.throwIfAborted();
-  const record = await projects.get(ownerId, id);
+  const historic = 'savedSnapshot' in parsed.data && parsed.data.savedSnapshot;
+  if (historic && 'document' in parsed.data)
+    throw new ValidationError('La revisión guardada solo se puede previsualizar sin cambios.');
+  const record = historic
+    ? await projects.getRevision(ownerId, id, parsed.data.baseRevision)
+    : await projects.get(ownerId, id);
   if (record.revision !== parsed.data.baseRevision) throw new ConflictError(record);
   const draft =
     'document' in parsed.data ? ProjectDraftSchema.parse(parsed.data.document) : record.document;

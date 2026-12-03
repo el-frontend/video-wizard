@@ -11,7 +11,6 @@ import {
   TranscriptionResults,
   useVideoProcessing,
   VideoHeader,
-  VideoHowItWorks,
   VideoUploader,
 } from '@/features/video';
 import { useBrandKit } from '@/features/video/hooks/use-brand-kit';
@@ -24,6 +23,9 @@ import {
 import { writeHandoff } from '@/features/studio-shorts/lib/batch-draft';
 import { openClipJob } from '@/features/studio-shorts/lib/api';
 import { getDimensions } from '../lib/aspect-ratios';
+import { hasVideoSource, selectedVideo } from '../lib/video-source';
+import Link from 'next/link';
+import { ArrowUpRight, Film, Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -43,12 +45,15 @@ import { toast } from 'sonner';
 export function VideoContainer({
   ownerId,
   reviewOnly = false,
+  analysisAvailable = true,
 }: {
   ownerId: string;
   reviewOnly?: boolean;
+  analysisAvailable?: boolean;
 }) {
   const router = useRouter();
   const [openingJob, setOpeningJob] = useState<string>();
+  const [preparingShorts, setPreparingShorts] = useState(false);
   const [generatedClips, setGeneratedClips] = useState<GeneratedClip[]>([]);
   const [isGeneratingClips, setIsGeneratingClips] = useState(false);
   const [clipGenerationProgress, setClipGenerationProgress] = useState({ current: 0, total: 0 });
@@ -59,17 +64,18 @@ export function VideoContainer({
     file,
     youtubeUrl,
     inputMode,
+    libraryVideo,
     aspectRatio,
     currentStep,
     sourceAssetId,
     transcription,
     analysis,
-    language,
     error,
     progress,
     setFile,
     setYoutubeUrl,
     setInputMode,
+    setLibraryVideo,
     setAspectRatio,
     processVideo,
     resetState,
@@ -162,19 +168,19 @@ export function VideoContainer({
         });
 
         if (!clipResponse.ok) {
-          throw new Error('Failed to queue clip creation');
+          throw new Error('No se pudo encolar el recorte.');
         }
 
         const clipQueued = await clipResponse.json();
 
         if (!clipQueued.success || !clipQueued.data?.jobId) {
-          throw new Error(clipQueued.message || 'Clip creation queue failed');
+          throw new Error(clipQueued.message || 'No se pudo iniciar el recorte.');
         }
 
         const finishedClip = await pollJobUntilDone(clipQueued.data.jobId, operation);
         operation.signal.throwIfAborted();
         if (finishedClip.status === 'failed') {
-          throw new Error(finishedClip.errorMessage || 'Clip creation failed');
+          throw new Error(finishedClip.errorMessage || 'No se pudo recortar el vídeo.');
         }
 
         const clipData = finishedClip.resultData as {
@@ -183,7 +189,7 @@ export function VideoContainer({
         } | null;
 
         if (!clipData?.output_url) {
-          throw new Error('Clip created but no output_url was returned');
+          throw new Error('El trabajo terminó sin devolver un vídeo.');
         }
 
         // Step 2: Filter and adjust subtitles from original transcription
@@ -234,7 +240,7 @@ export function VideoContainer({
               ? {
                   ...c,
                   isLoading: false,
-                  error: err instanceof Error ? err.message : 'Generation failed',
+                  error: err instanceof Error ? err.message : 'No se pudo generar el recorte.',
                 }
               : c
           )
@@ -268,32 +274,21 @@ export function VideoContainer({
     if (!editingClip) return;
 
     try {
-      // Update the clip with new subtitles and template
-      // Preview will update instantly via Remotion Player
+      const clipCaptions = editedClipCues(
+        editedSubtitles,
+        Math.round(editingClip.endTime * 1000) - Math.round(editingClip.startTime * 1000)
+      );
       setGeneratedClips((prev) =>
         prev.map((c) =>
           c.index === editingClip.index
-            ? {
-                ...c,
-                subtitles: editedSubtitles,
-                clipCaptions: editedClipCues(
-                  editedSubtitles,
-                  Math.round(c.endTime * 1000) - Math.round(c.startTime * 1000)
-                ),
-                template,
-              }
+            ? { ...c, subtitles: editedSubtitles, clipCaptions, template }
             : c
         )
       );
-
-      // Close modal and show success message
       setEditingClip(null);
-      toast.success('Subtitles updated! Preview will refresh automatically.');
-      console.log('Clip updated (preview only, no server render)');
-    } catch (error) {
-      console.error('Failed to update subtitles:', error);
-      toast.error('Failed to update subtitles');
-      throw error; // Re-throw to let modal handle it
+      toast.success('Subtítulos actualizados.');
+    } catch {
+      toast.error('No se pudieron actualizar los subtítulos.');
     }
   };
 
@@ -303,7 +298,7 @@ export function VideoContainer({
    */
   const handleRenderFinal = async (clip: GeneratedClip) => {
     if (!clip.jobId || !clip.subtitles) {
-      toast.error('Cannot render: missing clip or subtitles');
+      toast.error('Falta el vídeo o la pista de subtítulos.');
       return;
     }
 
@@ -333,13 +328,13 @@ export function VideoContainer({
       });
 
       if (!response.ok) {
-        throw new Error('Failed to render video');
+        throw new Error('No se pudo exportar el vídeo.');
       }
 
       const result = await response.json();
 
       if (!result.success) {
-        throw new Error(result.message || 'Video render failed');
+        throw new Error(result.message || 'La exportación del vídeo falló.');
       }
 
       const finished = await pollJobUntilDone(result.data.jobId, operation);
@@ -361,7 +356,7 @@ export function VideoContainer({
         )
       );
 
-      toast.success('Video rendered successfully! You can now download it.');
+      toast.success('Vídeo exportado y listo para descargar.');
     } catch (err) {
       console.error('Error rendering final video:', err);
 
@@ -370,129 +365,198 @@ export function VideoContainer({
         prev.map((c) => (c.index === clip.index ? { ...c, isRendering: false } : c))
       );
 
-      toast.error(err instanceof Error ? err.message : 'Failed to render video');
+      toast.error(err instanceof Error ? err.message : 'No se pudo exportar el vídeo.');
     }
   };
 
+  const canSelect = currentStep === 'idle' || currentStep === 'error';
+  const selection = { file, youtubeUrl, inputMode, libraryVideo };
+  async function openManualCuts() {
+    if (preparingShorts) return;
+    if (!hasVideoSource(selection)) {
+      router.push('/shorts');
+      return;
+    }
+    const operation = workspaceIdentity();
+    setPreparingShorts(true);
+    try {
+      const video = await selectedVideo(selection, operation.signal);
+      operation.signal.throwIfAborted();
+      router.push('/shorts?source=' + encodeURIComponent(video.id));
+    } catch (cause) {
+      if (!operation.signal.aborted)
+        toast.error(cause instanceof Error ? cause.message : 'No se pudo preparar el vídeo.');
+    } finally {
+      setPreparingShorts(false);
+    }
+  }
+  const reset = () => {
+    resetState();
+    setGeneratedClips([]);
+    setEditingClip(null);
+  };
+
   return (
-    <div className="space-y-8">
-      <VideoHeader />
-
-      <VideoUploader
-        file={file}
-        youtubeUrl={youtubeUrl}
-        inputMode={inputMode}
-        currentStep={currentStep}
-        onFileSelect={setFile}
-        onYoutubeUrlChange={setYoutubeUrl}
-        onInputModeChange={setInputMode}
-        onProcess={processVideo}
-        onReset={resetState}
-        error={error}
-      />
-
-      {/* Aspect Ratio Selector & Brand Kit - visible before processing */}
-      {(currentStep === 'idle' || currentStep === 'error') && (file || youtubeUrl) && (
-        <div className="space-y-6">
-          <div className="rounded-lg border border-border bg-card p-6 shadow-lg">
-            <h3 className="text-lg font-semibold mb-2">Output Format</h3>
-            <p className="text-sm text-muted-foreground mb-4">
-              Choose the aspect ratio for your clips
-            </p>
-            <AspectRatioSelector selected={aspectRatio} onChange={setAspectRatio} />
-          </div>
-          <div className="rounded-lg border border-border bg-card p-6 shadow-lg">
-            <BrandKitSettings
-              brandKit={brandKit}
-              onBrandKitChange={setBrandKit}
-              onUploadLogo={uploadLogo}
-            />
-          </div>
-        </div>
-      )}
-
-      <ProcessingProgress currentStep={currentStep} progress={progress} error={error} />
-
-      {transcription && currentStep !== 'idle' && currentStep !== 'complete' && (
-        <TranscriptionResults transcription={transcription} />
-      )}
-
-      {analysis?.clips.length && transcription && sourceAssetId ? (
-        <button
-          type="button"
-          className="edit-button"
-          onClick={() => {
-            const ranges = [...analysis.clips]
-              .sort((a, b) => b.viral_score - a.viral_score)
-              .slice(0, 5)
-              .map((clip) => ({
-                start: String(Math.round(clip.start_time * 1000)),
-                end: String(Math.round(clip.end_time * 1000)),
-              }));
-            if (writeHandoff(ownerId, { assetId: sourceAssetId, cues: transcription.cues, ranges }))
-              router.push('/shorts');
-            else toast.error('No se pudo transferir el video a Shorts.');
-          }}
-        >
-          Revisar fragmentos en Shorts
-        </button>
-      ) : null}
-
-      {/* Show analysis summary after analysis completes */}
-      {analysis &&
-        currentStep === 'complete' &&
-        generatedClips.length === 0 &&
-        !isGeneratingClips && (
-          <div className="rounded-lg border border-border bg-card p-6 shadow-lg">
-            <h3 className="text-xl font-bold mb-2 text-foreground">🎉 Analysis Complete!</h3>
-            <p className="text-muted-foreground mb-4">
-              {reviewOnly
-                ? `Encontramos ${analysis.clips.length} sugerencias. Revísalas en Shorts para elegir qué fragmentos crear.`
-                : `Found ${analysis.clips.length} viral moments. Generating top 5 clips…`}
-            </p>
-          </div>
+    <div className="cb-production">
+      <VideoHeader
+        title="Análisis de vídeo"
+        description="Revisa posibles cortes y envía los que te interesen a Shorts."
+      >
+        {canSelect ? (
+          <a href="#material" className="production-secondary">
+            <Plus aria-hidden="true" />
+            Importar material
+          </a>
+        ) : (
+          currentStep === 'complete' && (
+            <button className="production-secondary" onClick={reset} disabled={isGeneratingClips}>
+              Cambiar vídeo
+            </button>
+          )
         )}
-
-      {/* Generated Clips Grid */}
-      {generatedClips.length > 0 && (
-        <div className="space-y-6">
-          <div>
-            <h2 className="text-2xl font-bold mb-2 text-foreground">
-              {isGeneratingClips ? 'Generating Viral Clips...' : 'Your Viral Clips'}
-            </h2>
-            <p className="text-muted-foreground">
-              {isGeneratingClips
-                ? `Cropping videos (${clipGenerationProgress.current}/${clipGenerationProgress.total})...`
-                : 'Preview your clips with real-time subtitle rendering. Edit subtitles and change templates, then click "Render Final" when ready.'}
+      </VideoHeader>
+      <div className="production-split">
+        <div className="production-stack">
+          <VideoUploader
+            file={file}
+            youtubeUrl={youtubeUrl}
+            inputMode={inputMode}
+            libraryVideo={libraryVideo}
+            sourceAssetId={canSelect ? undefined : sourceAssetId}
+            disabled={!canSelect || preparingShorts}
+            onFileSelect={setFile}
+            onYoutubeUrlChange={setYoutubeUrl}
+            onInputModeChange={setInputMode}
+            onLibraryVideoChange={setLibraryVideo}
+          />
+          <Link className="production-link" href="/assets">
+            <Plus aria-hidden="true" />
+            Añadir un archivo a Recursos
+          </Link>
+          {transcription && <TranscriptionResults transcription={transcription} />}
+        </div>
+        <section className="production-pane production-stack" aria-label="Análisis del material">
+          <h2>{currentStep === 'complete' ? 'Momentos sugeridos' : 'Buscar momentos'}</h2>
+          {canSelect && (
+            <>
+              <p className="production-note">
+                El análisis usa la transcripción para localizar ganchos y sugerir intervalos de
+                vídeo.
+              </p>
+              {analysisAvailable ? (
+                <>
+                  <AspectRatioSelector selected={aspectRatio} onChange={setAspectRatio} />
+                  <BrandKitSettings
+                    brandKit={brandKit}
+                    onBrandKitChange={setBrandKit}
+                    onUploadLogo={uploadLogo}
+                  />
+                </>
+              ) : (
+                <div className="production-callout">
+                  El análisis automático requiere configurar OpenAI en este estudio. Puedes marcar
+                  los cortes a mano en Shorts.
+                </div>
+              )}
+              <button
+                type="button"
+                className="production-action"
+                onClick={() => void processVideo()}
+                disabled={!analysisAvailable || !hasVideoSource(selection)}
+              >
+                <Film aria-hidden="true" />
+                Analizar vídeo
+              </button>
+              {!analysisAvailable && (
+                <button
+                  type="button"
+                  className="production-link"
+                  onClick={openManualCuts}
+                  disabled={preparingShorts}
+                >
+                  {preparingShorts ? 'Preparando el vídeo…' : 'Marcar fragmentos en Shorts'}
+                  <ArrowUpRight aria-hidden="true" />
+                </button>
+              )}
+            </>
+          )}
+          <ProcessingProgress currentStep={currentStep} progress={progress} />
+          {error && (
+            <p role="alert" className="production-alert">
+              {error}
             </p>
-          </div>
+          )}
+          {analysis && currentStep === 'complete' && (
+            <>
+              <p className="production-note">{analysis.analysis_summary}</p>
+              <ul className="production-list">
+                {analysis.clips.map((clip, index) => (
+                  <li key={index}>
+                    <span>
+                      <small className="production-time">
+                        {clip.start_time.toFixed(2)} – {clip.end_time.toFixed(2)} s
+                      </small>
+                      <br />
+                      {clip.hook || clip.summary}
+                    </span>
+                    <span className="production-tag">{clip.viral_score}/100</span>
+                  </li>
+                ))}
+              </ul>
+              {!analysis.clips.length && (
+                <p className="production-note">
+                  El análisis no encontró fragmentos para este vídeo.
+                </p>
+              )}
+            </>
+          )}
+          {analysis?.clips.length && transcription && sourceAssetId ? (
+            <button
+              type="button"
+              className="production-action"
+              onClick={() => {
+                const ranges = [...analysis.clips]
+                  .sort((a, b) => b.viral_score - a.viral_score)
+                  .slice(0, 5)
+                  .map((clip) => ({
+                    start: String(Math.round(clip.start_time * 1000)),
+                    end: String(Math.round(clip.end_time * 1000)),
+                  }));
+                if (
+                  writeHandoff(ownerId, {
+                    assetId: sourceAssetId,
+                    cues: transcription.cues,
+                    ranges,
+                  })
+                )
+                  router.push('/shorts');
+                else toast.error('No se pudo transferir el video a Shorts.');
+              }}
+            >
+              Revisar fragmentos en Shorts
+            </button>
+          ) : null}
+        </section>
+      </div>
 
-          {/* Progress bar when generating */}
+      {generatedClips.length > 0 && (
+        <section className="production-stack production-section">
+          <h2>{isGeneratingClips ? 'Preparando recortes…' : 'Recortes del vídeo'}</h2>
           {isGeneratingClips && (
-            <div className="rounded-lg border border-border bg-card p-4">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-semibold text-foreground">
-                  Clip {clipGenerationProgress.current} of {clipGenerationProgress.total}
-                </span>
-                <span className="text-sm text-muted-foreground">
-                  {Math.round(
-                    (clipGenerationProgress.current / clipGenerationProgress.total) * 100
-                  )}
-                  %
-                </span>
-              </div>
-              <div className="w-full bg-muted rounded-full h-2">
-                <div
-                  className="bg-primary h-2 rounded-full transition-all duration-500"
-                  style={{
-                    width: `${(clipGenerationProgress.current / clipGenerationProgress.total) * 100}%`,
-                  }}
-                />
-              </div>
+            <div role="status" className="production-stack">
+              <p className="production-note">
+                Preparando el recorte {clipGenerationProgress.current} de{' '}
+                {clipGenerationProgress.total}.
+              </p>
+              <progress
+                className="production-meter"
+                max={clipGenerationProgress.total}
+                value={clipGenerationProgress.current}
+                aria-label="Preparación de recortes"
+              />
             </div>
           )}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          <div className="production-grid">
             {generatedClips.map((clip) => (
               <ClipCard
                 key={clip.index}
@@ -509,6 +573,7 @@ export function VideoContainer({
                 aspectRatio={clip.aspectRatio || aspectRatio}
                 brandKit={previewBrandKit}
                 isLoading={clip.isLoading}
+                error={clip.error}
                 isRendering={clip.isRendering}
                 openingDesigner={!!openingJob}
                 onOpenDesigner={
@@ -539,7 +604,7 @@ export function VideoContainer({
               />
             ))}
           </div>
-        </div>
+        </section>
       )}
 
       {/* Edit Modal */}
@@ -560,8 +625,6 @@ export function VideoContainer({
             onSave={handleSaveEdit}
           />
         )}
-
-      {currentStep === 'idle' && <VideoHowItWorks />}
     </div>
   );
 }

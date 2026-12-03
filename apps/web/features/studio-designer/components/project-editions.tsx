@@ -8,9 +8,11 @@ import { engineName } from '@/features/studio-projects/project-labels';
 export function ProjectEditions({
   record,
   save,
+  expanded = false,
 }: {
   record: ProjectRecord;
   save: () => Promise<ProjectRecord | null>;
+  expanded?: boolean;
 }) {
   const [engine, setEngine] = useState<EngineId>(record.document.engine),
     [name, setName] = useState(record.document.title),
@@ -47,7 +49,7 @@ export function ProjectEditions({
     }
   }
   return (
-    <details className="edit-section library-fields">
+    <details className="edit-section library-fields" open={expanded || undefined}>
       <summary>Copias y plantillas</summary>
       <form
         onSubmit={(e) => {

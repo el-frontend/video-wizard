@@ -10,13 +10,6 @@ import {
   type AssetDescriptor,
 } from '@workspace/video-project';
 import { projectRequest } from '@/features/studio-projects/project-api';
-export const sectionNames = {
-  style: 'Estilos',
-  brand: 'Marcas',
-  component: 'Componentes',
-  template: 'Plantillas',
-  asset: 'Recursos',
-};
 export const pin = (entry: LibraryRef): LibraryRef => ({ id: entry.id, version: entry.version });
 export const keyOf = (entry: LibraryRef) => JSON.stringify([entry.id, entry.version]);
 export function post<T>(url: string, data: unknown) {
@@ -64,11 +57,14 @@ export function useLibrary(
 }
 export function useAssetPage(media?: string) {
   const recovery = useSessionRecovery();
-  const [items, setItems] = useState<AssetDescriptor[]>([]),
-    [cursor, setCursor] = useState<string | null>(null),
-    [error, setError] = useState(''),
-    [busy, setBusy] = useState(true),
-    [generation, refresh] = useState(0);
+  const [page, setPage] = useState<{
+    media: string | undefined;
+    items: AssetDescriptor[];
+    nextCursor: string | null;
+    error: string;
+  }>();
+  const [busy, setBusy] = useState(true);
+  const [generation, refresh] = useState(0);
   const flight = useRef<AbortController | null>(null);
   const read = useCallback(
     async (after: string | null) => {
@@ -86,18 +82,25 @@ export function useAssetPage(media?: string) {
           '/api/studio/assets?' + query,
           { signal }
         );
-        if (!signal?.aborted) {
-          setItems((prev) =>
-            after
-              ? [...new Map([...prev, ...page.items].map((x) => [x.id, x])).values()]
-              : page.items
-          );
-          setCursor(page.nextCursor);
-          setError('');
+        if (!signal.aborted) {
+          setPage((previous) => ({
+            media,
+            items:
+              after && previous && previous.media === media
+                ? [...new Map([...previous.items, ...page.items].map((x) => [x.id, x])).values()]
+                : page.items,
+            nextCursor: page.nextCursor,
+            error: '',
+          }));
         }
       } catch (cause) {
-        if (!signal?.aborted)
-          setError(cause instanceof Error ? cause.message : 'No se pudieron cargar los recursos.');
+        if (!signal.aborted)
+          setPage((previous) => ({
+            media,
+            items: previous && previous.media === media ? previous.items : [],
+            nextCursor: after,
+            error: cause instanceof Error ? cause.message : 'No se pudieron cargar los recursos.',
+          }));
       } finally {
         if (flight.current === controller) {
           flight.current = null;
@@ -111,11 +114,13 @@ export function useAssetPage(media?: string) {
     void read(null);
     return () => flight.current?.abort();
   }, [read, generation, recovery]);
+  const current = page?.media === media ? page : undefined;
+  const cursor = current?.nextCursor ?? null;
   return {
-    items,
+    items: current?.items ?? [],
     cursor,
-    error,
-    busy,
+    error: current?.error ?? '',
+    busy: busy || !current,
     more: () => {
       if (!busy && cursor) void read(cursor);
     },

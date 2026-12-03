@@ -15,7 +15,7 @@ from fastapi.responses import Response
 from private_media import private_media
 from pydantic import BaseModel
 
-from audio_service import get_audio_service
+from audio_service import AudioService, get_audio_service
 from config import WHISPER_MODEL, USE_OPENAI_API, OPENAI_API_KEY, ASPECT_RATIO_PRESETS
 from service_auth import authorize
 from smart_clipper import SmartClipper
@@ -35,9 +35,15 @@ def audio():
     )
 
 
+@lru_cache(maxsize=1)
+def local_voice_audio():
+    return AudioService(whisper_model=WHISPER_MODEL, use_openai_api=False) if USE_OPENAI_API else audio()
+
+
 # Verify before multipart parsing, disk writes, model initialization or external downloads.
 operations = {
     "/studio/transcribe-source": ("source.transcribe", True),
+    "/studio/transcribe-voice": ("voice.transcribe", False),
     "/studio/crop-source": ("source.crop", True),
     "/download-youtube": ("source.download", False),
 }
@@ -125,6 +131,13 @@ async def transcribe_studio_source(
             str(source), language=language, work_dir=source.parent
         )
         return {**result, "video_path": "source", "audio_path": None}
+
+
+@app.post("/studio/transcribe-voice")
+async def transcribe_voice_note(file: UploadFile = File(...)):
+    with temporary_studio_source(file) as source:
+        result = local_voice_audio().transcribe_video(str(source), work_dir=source.parent)
+        return {"text": result["full_text"]}
 
 
 @app.post(

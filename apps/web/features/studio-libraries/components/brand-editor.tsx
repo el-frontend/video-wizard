@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { PreviewDraft } from '../catalog';
 import type { EntryOf } from '@workspace/video-project';
 import {
   AssetField,
@@ -13,10 +14,12 @@ export function BrandEditor({
   entry,
   nextVersion,
   publish,
+  onPreview,
 }: {
   entry?: EntryOf<'brand'>;
   nextVersion: number;
   publish: Publish;
+  onPreview?: PreviewDraft;
 }) {
   const identity = useIdentity(entry, nextVersion);
   const [logos, setLogos] = useState(entry?.logos ?? []),
@@ -38,6 +41,15 @@ export function BrandEditor({
       )
     )
   );
+  useEffect(() => {
+    onPreview?.({
+      name: identity.name,
+      colors: { ...extra, ...(useColor && { accent: color }) },
+      font,
+      fonts,
+      logoId: logos[0]?.assetId ?? '',
+    });
+  }, [identity.name, extra, useColor, color, font, fonts, logos, onPreview]);
   return (
     <form
       className="library-fields"

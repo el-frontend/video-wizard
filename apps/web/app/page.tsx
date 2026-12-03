@@ -1,68 +1,103 @@
 import Link from 'next/link';
+import { ArrowRight, ArrowUpRight, Disc, MessageSquare, Terminal } from 'lucide-react';
 import { workspacePage } from '@/server/auth/page-policy';
 import { db } from '@/server/db';
 import { ProjectService } from '@/server/services/studio/project-service';
+import { RequestService } from '@/server/services/studio/request-service';
 import { WorkspaceDrafts } from '@/features/studio-projects/components/workspace-drafts';
 import { ProjectRow } from '@/features/studio-projects/components/project-library';
-
-const actions = [
-  ['Crear shorts', '/shorts', 'Selecciona fragmentos de un video.'],
-  [
-    'Añadir subtítulos',
-    '/subtitle-generator',
-    'Edita subtítulos y descarga un archivo o un video.',
-  ],
-  ['Usar una plantilla', '/templates', 'Empieza con una composición lista para editar.'],
-  ['Proyecto en blanco', '/projects#new-project', 'Crea un video desde cero.'],
-  ['Analizar un video', '/video-wizard', 'Encuentra momentos destacados con IA.'],
-  ['Analizar una transcripción', '/content-intelligence', 'Encuentra ideas en un texto.'],
-] as const;
+import { engineName } from '@/features/studio-projects/project-labels';
+import { FirstIdeaComposer } from '@/features/studio-creative/components/first-idea-composer';
+import { CabinaDeck } from '@/components/cabina/cabina-deck';
+import { ProductionTools } from '@/components/cabina/production-tools';
 
 export default workspacePage('/', async (user) => {
-  const projects = await new ProjectService(db).list(user.id);
-  const availableActions = actions.filter(
-    ([, href]) =>
-      process.env.OPENAI_API_KEY || !['/video-wizard', '/content-intelligence'].includes(href)
-  );
+  const { items } = await new ProjectService(db).list(user.id);
+  const project = items.find((item) => !item.readOnly);
+  const bindings = project ? await new RequestService(db).projectAgents(user.id, [project.id]) : [];
+  const names = [
+    ...new Set(bindings.map((binding) => (binding.provider === 'codex' ? 'Codex' : 'Claude Code'))),
+  ];
   return (
-    <section className="studio-workspace space-y-8">
-      <h1 className="text-3xl font-semibold">Inicio</h1>
-      {projects.items.length > 0 && (
-        <section aria-labelledby="continue-title">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 id="continue-title" className="text-xl font-semibold">
-              Continuar editando
-            </h2>
-            <Link className="edit-button" href="/projects">
-              Ver proyectos
+    <div className="cb-wrap cb-home">
+      <div className="cb-home-grid">
+        <section className="cb-project-on-deck" aria-labelledby="project-on-deck">
+          <p className="cb-kicker">
+            <Disc size={15} aria-hidden="true" />
+            {project ? 'Proyecto en la mesa' : 'En el reproductor'}
+          </p>
+          <h2 id="project-on-deck" className="cb-hero-heading">
+            {project?.title ?? 'Ruido lunar'}
+          </h2>
+          <CabinaDeck
+            title={project?.title ?? 'Ruido lunar'}
+            projectId={project?.id}
+            coverAssetId={project?.coverAssetId}
+            revision={project?.revision}
+            engine={project && engineName[project.engine]}
+            durationMs={project?.durationMs}
+          />
+        </section>
+        <section className="cb-home-chat">
+          <p className="cb-kicker">
+            <MessageSquare size={15} aria-hidden="true" /> Chat creativo
+          </p>
+          <h1 className="cb-hero-heading">¿Qué quieres crear?</h1>
+          <p className="cb-intro">
+            Empieza por una idea o vuelve a la conversación de tu proyecto.
+          </p>
+          <FirstIdeaComposer ownerId={user.id} />
+          {project ? (
+            <div className="cb-resume">
+              <span className="cb-agent-icon">
+                <Terminal size={16} aria-hidden="true" />
+              </span>
+              <div>
+                <b>{project.title}</b>
+                <small>{names.length ? names.join(' / ') : 'Agente por vincular'}</small>
+              </div>
+              <Link className="cb-quiet" href={'/create?project=' + project.id}>
+                <ArrowRight size={16} />
+                Continuar
+              </Link>
+            </div>
+          ) : (
+            <Link className="cb-quiet cb-home-fresh" href="/projects/new">
+              Empezar con un proyecto en blanco <ArrowUpRight size={16} />
             </Link>
-          </div>
-          <ul className="project-list">
-            {projects.items.slice(0, 5).map((item) => (
+          )}
+        </section>
+      </div>
+      <section className="cb-section" aria-labelledby="shelf-title">
+        <div className="cb-section-head">
+          <h2 id="shelf-title">Proyectos en la estantería</h2>
+          <Link href="/projects" className="cb-quiet">
+            <ArrowUpRight size={16} /> Ver proyectos
+          </Link>
+        </div>
+        {items.length ? (
+          <ul className="cb-rack">
+            {items.slice(0, 3).map((item) => (
               <ProjectRow key={item.id} item={item} />
             ))}
           </ul>
-        </section>
-      )}
-      <WorkspaceDrafts ownerId={user.id} />
-      <section aria-labelledby="create-title">
-        <h2 id="create-title" className="mb-3 text-xl font-semibold">
-          Crear
-        </h2>
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {availableActions.map(([title, href, description]) => (
-            <li key={href}>
-              <Link
-                href={href}
-                className="block h-full rounded-lg border border-border bg-card p-4 hover:border-primary"
-              >
-                <strong>{title}</strong>
-                <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        ) : (
+          <div className="cb-empty-shelf">
+            <strong>Tu estantería está vacía</strong>
+            <span>Tu primer proyecto aparecerá aquí al enviar una idea.</span>
+          </div>
+        )}
       </section>
-    </section>
+      <WorkspaceDrafts ownerId={user.id} />
+      <section className="cb-section" aria-labelledby="production-tools">
+        <div className="cb-section-head">
+          <h2 id="production-tools">Herramientas de producción</h2>
+          <Link href="/herramientas" className="cb-quiet">
+            <ArrowUpRight size={16} /> Abrir herramientas
+          </Link>
+        </div>
+        <ProductionTools />
+      </section>
+    </div>
   );
 });

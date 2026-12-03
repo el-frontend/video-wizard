@@ -23,10 +23,12 @@ export function snapshotBuilder(
     signal?: AbortSignal
   ): Promise<ExportSnapshot> {
     if (record.ownerId !== ownerId) throw new ProjectNotFoundError();
+    const renderDocument = structuredClone(record.document);
+    delete renderDocument.coverAssetId;
     const snapshot: ExportSnapshot = {
       ownerId,
       revision: record.revision,
-      document: structuredClone(record.document),
+      document: renderDocument,
       bundles: Object.create(null),
       ...(record.importContext && { importContext: structuredClone(record.importContext) }),
       diagnostics: importDiagnostics(record.importContext),

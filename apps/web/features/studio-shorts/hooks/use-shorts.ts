@@ -36,6 +36,7 @@ export function useShorts(ownerId?: string, sourceId?: string) {
       const batch = readBatch(ownerId);
       const handoff = readHandoff(ownerId);
       if (batch) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- Browser storage becomes available after hydration and belongs to the mounted owner.
         setAsset(batch.asset);
         setCues(batch.cues);
         setTranscribed(batch.transcribed);
@@ -70,6 +71,7 @@ export function useShorts(ownerId?: string, sourceId?: string) {
   }, [ownerId, sourceId]);
   useEffect(() => {
     if (loaded && ownerId && asset)
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- The result of the browser storage write determines whether to show the recovery warning.
       setStorageFailed(
         !writeDraft(localStorage, batchKey(ownerId), { asset, cues, transcribed, projects })
       );
@@ -92,18 +94,27 @@ export function useShorts(ownerId?: string, sourceId?: string) {
       }
     }
   }
-  function load(input: File | string) {
+  function selectSource(result: AssetDescriptor) {
+    if (
+      !result.mediaType.startsWith('video/') ||
+      !result.durationMs ||
+      (ownerId && result.ownerId !== ownerId)
+    )
+      throw new Error('Selecciona un archivo de vídeo con duración medida.');
+    setAsset(result);
+    setError('');
+    setSuggestions(undefined);
+    setCues([]);
+    setTranscribed(false);
+    setProjects([]);
+  }
+  function load(input: File | string | AssetDescriptor) {
     return run('Preparando video…', async (signal) => {
-      const result = await registerSource(input, signal);
-      if (!result.mediaType.startsWith('video/') || !result.durationMs)
-        throw Error('Selecciona un archivo de video con duración medida.');
-      if (!signal.aborted) {
-        setAsset(result);
-        setSuggestions(undefined);
-        setCues([]);
-        setTranscribed(false);
-        setProjects([]);
-      }
+      const result =
+        typeof input === 'string' || input instanceof File
+          ? await registerSource(input, signal)
+          : input;
+      if (!signal.aborted) selectSource(result);
     });
   }
   function transcribe() {

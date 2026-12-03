@@ -6,7 +6,7 @@ export const requestKinds = {
   voice: 'Toma de voz',
   shorts: 'Fragmentos',
 };
-const statuses = {
+export const requestStatuses = {
   created: 'Pendiente de despacho',
   sending: 'Despachando',
   sent: 'En cola en el chat',
@@ -27,13 +27,27 @@ export function RequestReceipt({
   return (
     <li className="studio-receipt">
       <strong>
-        {requestKinds[r.kind]} · {statuses[r.status]}
+        {requestKinds[r.kind]} · {requestStatuses[r.status]}
       </strong>
       <p>{r.message}</p>
       <small>
         {r.provider} · {r.engine} · {(r.selection.timeMs / 1000).toFixed(2)} s · revisión{' '}
         {r.baseRevision.slice(0, 8)}
       </small>
+      {r.creative && r.status === 'created' && (
+        <details>
+          <summary>Despachar este mensaje desde el companion</summary>
+          <code className="break-all">
+            node scripts/local-studio.mjs companion dispatch --binding-id {r.bindingId} --project-id{' '}
+            {r.projectId} --request-id {r.id}
+          </code>
+        </details>
+      )}
+      {r.creative && (
+        <small>
+          Solicitud <code>{r.id}</code>
+        </small>
+      )}
       {r.note && <p>{r.note}</p>}
       {r.proposalId && (
         <p>Propuesta {r.proposalId.slice(0, 8)} disponible en «Revisar propuestas».</p>

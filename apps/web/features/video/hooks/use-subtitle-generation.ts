@@ -7,9 +7,9 @@ import type { AspectRatio } from '../lib/aspect-ratios';
 import { isSourceDurationMs, type LegacySubtitleMs } from '../lib/legacy-timing';
 import type { BrandKit } from '../types/brand-kit';
 import { pollJobUntilDone } from '../lib/poll-job';
-import { registerSource } from '@/features/studio-shorts/lib/api';
+import { hasVideoSource, selectedVideo, type LibraryVideo } from '../lib/video-source';
 import { validateVideoFile } from '../lib/utils';
-import { isYouTubeUrl } from '../lib/youtube';
+import type { VideoInputMode } from '../types';
 
 export type SubtitleGenerationStep =
   | 'idle'
@@ -20,12 +20,13 @@ export type SubtitleGenerationStep =
   | 'complete'
   | 'error';
 
-export type VideoInputMode = 'file' | 'youtube';
+export type { VideoInputMode } from '../types';
 
 export interface SubtitleGenerationState {
   file: File | null;
   youtubeUrl: string;
   inputMode: VideoInputMode;
+  libraryVideo: LibraryVideo | null;
   aspectRatio: AspectRatio;
   currentStep: SubtitleGenerationStep;
   sourceAssetId: string;
@@ -55,6 +56,7 @@ export function useSubtitleGeneration(options?: UseSubtitleGenerationOptions) {
     file: null,
     youtubeUrl: '',
     inputMode: 'file',
+    libraryVideo: null,
     aspectRatio: '9:16' as AspectRatio,
     currentStep: 'idle',
     sourceAssetId: '',
@@ -76,7 +78,7 @@ export function useSubtitleGeneration(options?: UseSubtitleGenerationOptions) {
 
     const validation = validateVideoFile(file);
     if (!validation.valid) {
-      setState((prev) => ({ ...prev, error: validation.error || '' }));
+      setState((prev) => ({ ...prev, file: null, error: validation.error || '' }));
       return;
     }
 
@@ -85,6 +87,10 @@ export function useSubtitleGeneration(options?: UseSubtitleGenerationOptions) {
 
   const setYoutubeUrl = (youtubeUrl: string) => {
     setState((prev) => ({ ...prev, youtubeUrl, error: '' }));
+  };
+
+  const setLibraryVideo = (libraryVideo: LibraryVideo | null) => {
+    setState((prev) => ({ ...prev, libraryVideo, error: '' }));
   };
 
   const setInputMode = (inputMode: VideoInputMode) => {
@@ -116,6 +122,7 @@ export function useSubtitleGeneration(options?: UseSubtitleGenerationOptions) {
       file: null,
       youtubeUrl: '',
       inputMode: 'file',
+      libraryVideo: null,
       aspectRatio: '9:16' as AspectRatio,
       currentStep: 'idle',
       sourceAssetId: '',
@@ -135,35 +142,29 @@ export function useSubtitleGeneration(options?: UseSubtitleGenerationOptions) {
    */
   const generateSubtitles = async () => {
     const operation = workspaceIdentity();
-    const isYouTube = state.inputMode === 'youtube';
-
-    if (!isYouTube && !state.file) return;
-    if (isYouTube && !isYouTubeUrl(state.youtubeUrl)) return;
+    if (!hasVideoSource(state)) return;
 
     try {
       // Step 1: Get video to server (upload or YouTube download)
       updateState({
         currentStep: 'uploading',
-        progress: isYouTube ? 'Downloading video from YouTube...' : 'Uploading video to server...',
+        progress: 'Preparando el vídeo de origen…',
         error: '',
       });
 
-      const asset = await registerSource(
-        isYouTube ? state.youtubeUrl : state.file!,
-        operation.signal
-      );
+      const asset = await selectedVideo(state, operation.signal);
 
       operation.signal.throwIfAborted();
       updateState({
         sourceAssetId: asset.id,
         sourceDurationMs: null,
-        progress: `Video listo: ${asset.name}`,
+        progress: `Vídeo disponible · ${asset.name}`,
       });
 
       // Step 2: Generate subtitles
       updateState({
         currentStep: 'generating-subtitles',
-        progress: 'Generating subtitles from video...',
+        progress: 'Generando la transcripción…',
       });
 
       const subtitleResponse = await authenticatedFetch('/api/generate-subtitles', {
@@ -179,27 +180,30 @@ export function useSubtitleGeneration(options?: UseSubtitleGenerationOptions) {
       });
 
       if (!subtitleResponse.ok) {
-        throw new Error('Error queuing transcription');
+        throw new Error('No se pudo encolar la transcripción.');
       }
 
       const subtitleData = await subtitleResponse.json();
 
       if (!subtitleData.success || !subtitleData.data?.jobId) {
-        throw new Error(subtitleData.message || 'Transcription queue failed');
+        throw new Error(subtitleData.message || 'No se pudo iniciar la transcripción.');
       }
+
+      operation.signal.throwIfAborted();
+      updateState({ transcriptionJobId: subtitleData.data.jobId });
 
       // Worker drains the queue; poll the job until it finishes.
       const finished = await pollJobUntilDone(subtitleData.data.jobId, operation, (job) => {
         if (job.status === 'queued' || job.status === 'pending') {
-          updateState({ progress: 'Waiting in queue...' });
+          updateState({ progress: 'Esperando en la cola…' });
         } else if (job.status === 'processing') {
-          updateState({ progress: 'Transcribing audio...' });
+          updateState({ progress: 'Transcribiendo el audio…' });
         }
       });
 
       operation.signal.throwIfAborted();
       if (finished.status === 'failed') {
-        throw new Error(finished.errorMessage || 'Transcription failed');
+        throw new Error(finished.errorMessage || 'No se pudo transcribir el audio.');
       }
 
       const result = finished.resultData as {
@@ -210,7 +214,7 @@ export function useSubtitleGeneration(options?: UseSubtitleGenerationOptions) {
       } | null;
 
       if (!result?.subtitles) {
-        throw new Error('Transcription finished but no subtitles were returned');
+        throw new Error('La transcripción terminó sin devolver subtítulos.');
       }
       if (!isSourceDurationMs(result.sourceDurationMs)) {
         throw new Error('La transcripción terminó sin devolver la duración del video de origen');
@@ -222,11 +226,12 @@ export function useSubtitleGeneration(options?: UseSubtitleGenerationOptions) {
         sourceDurationMs: result.sourceDurationMs,
         language: result.language ?? state.language,
         currentStep: 'editing',
-        progress: `Generated ${result.totalSegments ?? result.subtitles.length} subtitle segments`,
+        progress: `${result.totalSegments ?? result.subtitles.length} segmentos transcritos`,
       });
     } catch (err) {
       console.error('Subtitle generation error:', err);
-      const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+      const errorMessage =
+        err instanceof Error ? err.message : 'No se pudo completar la operación.';
       updateState({
         error: errorMessage,
         currentStep: 'error',
@@ -255,7 +260,7 @@ export function useSubtitleGeneration(options?: UseSubtitleGenerationOptions) {
     try {
       updateState({
         currentStep: 'rendering',
-        progress: 'Queuing render job...',
+        progress: 'Enviando el vídeo a la cola de exportación…',
         error: '',
       });
 
@@ -275,51 +280,54 @@ export function useSubtitleGeneration(options?: UseSubtitleGenerationOptions) {
       });
 
       if (!renderResponse.ok) {
-        throw new Error('Error queuing render job');
+        throw new Error('No se pudo encolar la exportación.');
       }
 
       const renderData = await renderResponse.json();
 
       if (!renderData.success || !renderData.data?.jobId) {
-        throw new Error(renderData.message || 'Render queue failed');
+        throw new Error(renderData.message || 'No se pudo iniciar la exportación.');
       }
 
       const jobId: string = renderData.data.jobId;
+      operation.signal.throwIfAborted();
+      updateState({ renderJobId: jobId });
 
       const finished = await pollJobUntilDone(jobId, operation, (job) => {
         if (job.status === 'queued' || job.status === 'pending') {
-          updateState({ progress: 'Waiting in queue...' });
+          updateState({ progress: 'Esperando en la cola…' });
         } else if (job.status === 'processing') {
           const pct = typeof job.progress === 'number' ? job.progress : 0;
-          updateState({ progress: `Rendering video... ${pct}%` });
+          updateState({ progress: `Exportando el vídeo… ${pct}%` });
         }
       });
 
       operation.signal.throwIfAborted();
       if (finished.status === 'failed') {
-        throw new Error(finished.errorMessage || 'Render failed');
+        throw new Error(finished.errorMessage || 'No se pudo exportar el vídeo.');
       }
 
       const videoUrl = (finished.resultData as { videoUrl?: string } | null)?.videoUrl ?? '';
 
       if (!videoUrl) {
-        throw new Error('Render finished but no videoUrl was returned');
+        throw new Error('La exportación terminó sin devolver el vídeo.');
       }
 
       updateState({
         renderedVideoUrl: videoUrl,
         renderJobId: jobId,
         currentStep: 'complete',
-        progress: 'Video rendered successfully!',
+        progress: 'Vídeo exportado.',
       });
 
       options?.onComplete?.(videoUrl);
     } catch (err) {
       console.error('Render error:', err);
-      const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+      const errorMessage =
+        err instanceof Error ? err.message : 'No se pudo completar la operación.';
       updateState({
         error: errorMessage,
-        currentStep: 'error',
+        currentStep: operation.signal.aborted ? 'error' : 'editing',
       });
       options?.onError?.(errorMessage);
     }
@@ -330,6 +338,7 @@ export function useSubtitleGeneration(options?: UseSubtitleGenerationOptions) {
     setFile,
     setYoutubeUrl,
     setInputMode,
+    setLibraryVideo,
     setAspectRatio,
     setLanguage,
     setTemplate,

@@ -1,12 +1,17 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, useSyncExternalStore, type FormEvent } from 'react';
 import { getGlobalBroadcastChannel } from 'better-auth/client';
 import { Button } from '@workspace/ui/components/button';
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
 import { authClient } from '@/lib/auth-client';
 import { MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH } from '@/lib/password-policy';
+
+// The inline session-recovery form must never submit a document navigation before hydration.
+const subscribeReady = () => () => {};
+const inBrowser = () => true;
+const onServer = () => false;
 
 export function CredentialsForm({
   signup = false,
@@ -20,6 +25,7 @@ export function CredentialsForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [visible, setVisible] = useState(false);
+  const hydrated = useSyncExternalStore(subscribeReady, inBrowser, onServer);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -113,7 +119,7 @@ export function CredentialsForm({
           {error}
         </p>
       )}
-      <Button type="submit" className="min-h-12 w-full" disabled={busy}>
+      <Button type="submit" className="cb-auth-submit w-full" disabled={!hydrated || busy}>
         {busy ? 'Un momento…' : signup ? 'Crear cuenta' : 'Iniciar sesión'}
       </Button>
     </form>

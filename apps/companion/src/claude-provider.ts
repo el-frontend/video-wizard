@@ -44,6 +44,7 @@ const organizationRejectedNotice =
   'La organización de la sesión OAuth rechazó la ejecución de Claude Code.';
 const verificationRequiredNotice =
   'Vincula una conversación de Claude Code desde la CLI para verificar su ejecución.';
+const sessionBusyNotice = 'La sesión vinculada de Claude ya está ocupada por el companion.';
 
 type ClaudeTransportOptions = {
   store: BindingStore;
@@ -51,7 +52,7 @@ type ClaudeTransportOptions = {
   inspectResponse?: (response: string) => void;
 };
 
-type ManagedSessionReceipt = {
+type ClaudeBindingReceipt = {
   status: DeliveryReceipt['status'];
   binding?: Binding;
   notice?: string;
@@ -123,8 +124,26 @@ export class ClaudeTransport implements AssistantTransport {
     );
   }
 
-  async bindManagedSession(prompt: string): Promise<ManagedSessionReceipt> {
-    const { receipt, sessionId } = await this.runTurn(prompt);
+  bindManagedSession(prompt: string): Promise<ClaudeBindingReceipt> {
+    return this.verifyBinding(prompt);
+  }
+
+  async bindExistingSession(id: string, prompt: string): Promise<ClaudeBindingReceipt> {
+    const parsed = SessionIdSchema.safeParse(id);
+    if (!parsed.success)
+      return { status: 'failed', notice: 'El ID de la conversación de Claude Code no es válido.' };
+    try {
+      return await this.store.exclusiveSession(parsed.data, () =>
+        this.verifyBinding(prompt, parsed.data)
+      );
+    } catch (error) {
+      if (error instanceof SessionBusyError) return { status: 'failed', notice: sessionBusyNotice };
+      throw error;
+    }
+  }
+
+  private async verifyBinding(prompt: string, expectedId?: string): Promise<ClaudeBindingReceipt> {
+    const { receipt, sessionId } = await this.runTurn(prompt, expectedId, true);
     return {
       status: receipt.status,
       ...(sessionId ? { binding: await this.store.createVerifiedClaudeBinding(sessionId) } : {}),
@@ -154,7 +173,7 @@ export class ClaudeTransport implements AssistantTransport {
       if (error instanceof SessionBusyError) {
         return {
           status: 'failed',
-          notice: 'La sesión vinculada de Claude ya está ocupada por el companion.',
+          notice: sessionBusyNotice,
         };
       }
       return {
@@ -167,7 +186,8 @@ export class ClaudeTransport implements AssistantTransport {
 
   private async runTurn(
     prompt: string,
-    sessionId?: string
+    sessionId?: string,
+    requireSuccessfulExit = false
   ): Promise<{
     receipt: DeliveryReceipt;
     sessionId?: string;
@@ -214,7 +234,7 @@ export class ClaudeTransport implements AssistantTransport {
     if (
       !startup ||
       !result ||
-      (!sessionId && command.outcome !== 'ok') ||
+      (requireSuccessfulExit && command.outcome !== 'ok') ||
       startup.session_id !== result.session_id ||
       (sessionId && result.session_id !== sessionId)
     ) {

@@ -1,291 +1,161 @@
 'use client';
 
-import { Button } from '@workspace/ui/components/button';
-import { Card } from '@workspace/ui/components/card';
-import { Input } from '@workspace/ui/components/input';
-import { Label } from '@workspace/ui/components/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@workspace/ui/components/select';
-import { ChevronDown, ChevronUp, Palette, RotateCcw, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { BrandKit, LogoPosition } from '../types/brand-kit';
 import { DEFAULT_FONT_OPTIONS } from '../types/brand-kit';
+import { MediaFileInput } from './media-file-input';
 
-interface BrandKitSettingsProps {
-  brandKit: BrandKit | null;
-  onBrandKitChange: (kit: BrandKit | null) => void;
-  onUploadLogo: (file: File) => Promise<void>;
-  disabled?: boolean;
-}
+const positions: Record<LogoPosition, string> = {
+  'top-left': 'Arriba a la izquierda',
+  'top-right': 'Arriba a la derecha',
+  'bottom-left': 'Abajo a la izquierda',
+  'bottom-right': 'Abajo a la derecha',
+};
+const colors = {
+  primaryColor: 'Color principal',
+  secondaryColor: 'Color secundario',
+  textColor: 'Color de texto',
+  backgroundColor: 'Color de fondo',
+} as const;
 
-const LOGO_POSITIONS: Array<{ value: LogoPosition; label: string }> = [
-  { value: 'top-left', label: 'Top Left' },
-  { value: 'top-right', label: 'Top Right' },
-  { value: 'bottom-left', label: 'Bottom Left' },
-  { value: 'bottom-right', label: 'Bottom Right' },
-];
-
-/**
- * BrandKitSettings Component
- *
- * Allows users to configure brand customization:
- * - Owned logo and positioning
- * - Primary, secondary, text, and background colors
- * - Font family selection
- *
- * All changes are persisted via the parent's onBrandKitChange callback.
- */
 export function BrandKitSettings({
   brandKit,
   onBrandKitChange,
   onUploadLogo,
   disabled = false,
-}: BrandKitSettingsProps) {
-  const [isExpanded, setIsExpanded] = useState(false);
-
-  const [logoError, setLogoError] = useState('');
-  const [uploading, setUploading] = useState(false);
-  async function uploadLogo(file: File) {
+}: {
+  brandKit: BrandKit | null;
+  onBrandKitChange: (kit: BrandKit | null) => void;
+  onUploadLogo: (file: File) => Promise<void>;
+  disabled?: boolean;
+}) {
+  const [uploading, setUploading] = useState(false),
+    [error, setError] = useState('');
+  const prefix = useId();
+  function update<K extends keyof BrandKit>(key: K, value: BrandKit[K]) {
+    onBrandKitChange({ logoPosition: 'top-right', logoScale: 1, ...brandKit, [key]: value });
+  }
+  async function upload(file: File) {
     setUploading(true);
-    setLogoError('');
+    setError('');
     try {
       await onUploadLogo(file);
     } catch {
-      setLogoError('No se pudo importar el logo.');
+      setError('No se pudo importar el logo.');
     } finally {
       setUploading(false);
     }
   }
-  const updateField = (field: keyof BrandKit, value: string | number | undefined) => {
-    const updated = { ...(brandKit ?? {}), [field]: value } as BrandKit;
-    onBrandKitChange(updated);
-  };
-
-  const handleClear = () => {
-    onBrandKitChange(null);
-  };
-
-  const handleReset = () => {
-    onBrandKitChange({
-      logoPosition: 'top-right',
-      logoScale: 1,
-    });
-  };
-
-  const hasAnyValue =
-    brandKit &&
-    (brandKit.logoAssetId ||
-      brandKit.primaryColor ||
-      brandKit.secondaryColor ||
-      brandKit.textColor ||
-      brandKit.backgroundColor ||
-      brandKit.fontFamily);
-
   return (
-    <Card className="p-4">
-      <button
-        type="button"
-        className="flex items-center justify-between w-full"
-        onClick={() => setIsExpanded(!isExpanded)}
-      >
-        <div className="flex items-center gap-2">
-          <Palette className="w-4 h-4 text-muted-foreground" />
-          <span className="text-sm font-medium">Brand Kit</span>
-          {hasAnyValue && <span className="text-xs text-muted-foreground">(Active)</span>}
-        </div>
-        {isExpanded ? (
-          <ChevronUp className="w-4 h-4 text-muted-foreground" />
-        ) : (
-          <ChevronDown className="w-4 h-4 text-muted-foreground" />
+    <details className="production-detail">
+      <summary>Kit de marca{brandKit && ' · Activo'}</summary>
+      <fieldset className="production-stack mt-3" disabled={disabled}>
+        <MediaFileInput
+          label="Subir logo"
+          accept="image/png,image/jpeg,image/webp"
+          disabled={uploading}
+          selection={uploading ? 'Subiendo…' : brandKit?.logoAssetId ? 'Logo importado' : undefined}
+          onChange={(file) => {
+            if (file) void upload(file);
+          }}
+        />
+        {error && (
+          <p className="production-alert" role="alert">
+            {error}
+          </p>
         )}
-      </button>
-
-      {isExpanded && (
-        <div className="mt-4 space-y-5">
-          {/* Logo Section */}
-          <div className="space-y-3">
-            <h4 className="text-sm font-medium text-muted-foreground">Logo</h4>
-            <div className="space-y-2">
-              <Label htmlFor="brand-logo" className="text-xs">
-                Subir logo
-              </Label>
-              <Input
-                id="brand-logo"
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                disabled={disabled || uploading}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) void uploadLogo(file);
+        {brandKit?.logoAssetId && (
+          <button
+            type="button"
+            className="production-link"
+            onClick={() => update('logoAssetId', undefined)}
+          >
+            Quitar logo
+          </button>
+        )}
+        <label className="production-field">
+          Posición del logo
+          <select
+            value={brandKit?.logoPosition ?? 'top-right'}
+            onChange={(event) => update('logoPosition', event.target.value as LogoPosition)}
+          >
+            {Object.entries(positions).map(([key, name]) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="production-field">
+          Escala del logo · {Math.round((brandKit?.logoScale ?? 1) * 100)}%
+          <input
+            type="range"
+            min=".1"
+            max="2"
+            step=".1"
+            value={brandKit?.logoScale ?? 1}
+            onChange={(event) => update('logoScale', Number(event.target.value))}
+          />
+        </label>
+        {(Object.keys(colors) as (keyof typeof colors)[]).map((key) => (
+          <div key={key} className="production-field">
+            <label htmlFor={prefix + key}>{colors[key]}</label>
+            <div className="production-color-input">
+              <input
+                type="color"
+                aria-label={'Seleccionar ' + colors[key].toLowerCase()}
+                value={brandKit?.[key] ?? '#000000'}
+                onChange={(event) => update(key, event.target.value)}
+              />
+              <input
+                id={prefix + key}
+                placeholder="#000000"
+                maxLength={7}
+                key={brandKit?.[key] ?? ''}
+                defaultValue={brandKit?.[key] ?? ''}
+                pattern="#[a-fA-F0-9]{6}"
+                title="Código hexadecimal de seis caracteres, por ejemplo #427053"
+                onBlur={(event) => {
+                  if (event.currentTarget.reportValidity())
+                    update(key, event.currentTarget.value || undefined);
                 }}
               />
-              {brandKit?.logoAssetId && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={disabled || uploading}
-                  onClick={() => updateField('logoAssetId', undefined)}
-                >
-                  Quitar logo
-                </Button>
-              )}
-              {logoError && <p role="alert">{logoError}</p>}
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-2">
-                <Label className="text-xs">Position</Label>
-                <Select
-                  value={brandKit?.logoPosition ?? 'top-right'}
-                  onValueChange={(v) => updateField('logoPosition', v)}
-                  disabled={disabled}
-                >
-                  <SelectTrigger className="h-8 text-sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {LOGO_POSITIONS.map((pos) => (
-                      <SelectItem key={pos.value} value={pos.value}>
-                        {pos.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label className="text-xs">
-                  Scale ({brandKit?.logoScale?.toFixed(1) ?? '1.0'}x)
-                </Label>
-                <input
-                  type="range"
-                  min="0.1"
-                  max="2"
-                  step="0.1"
-                  value={brandKit?.logoScale ?? 1}
-                  onChange={(e) => updateField('logoScale', parseFloat(e.target.value))}
-                  disabled={disabled}
-                  className="w-full h-8"
-                />
-              </div>
             </div>
           </div>
-
-          {/* Colors Section */}
-          <div className="space-y-3">
-            <h4 className="text-sm font-medium text-muted-foreground">Colors</h4>
-            <div className="grid grid-cols-2 gap-3">
-              <ColorInput
-                label="Primary"
-                value={brandKit?.primaryColor}
-                onChange={(v) => updateField('primaryColor', v)}
-                disabled={disabled}
-              />
-              <ColorInput
-                label="Secondary"
-                value={brandKit?.secondaryColor}
-                onChange={(v) => updateField('secondaryColor', v)}
-                disabled={disabled}
-              />
-              <ColorInput
-                label="Text"
-                value={brandKit?.textColor}
-                onChange={(v) => updateField('textColor', v)}
-                disabled={disabled}
-              />
-              <ColorInput
-                label="Background"
-                value={brandKit?.backgroundColor}
-                onChange={(v) => updateField('backgroundColor', v)}
-                disabled={disabled}
-              />
-            </div>
-          </div>
-
-          {/* Typography Section */}
-          <div className="space-y-3">
-            <h4 className="text-sm font-medium text-muted-foreground">Typography</h4>
-            <Select
-              value={brandKit?.fontFamily ?? 'Arial'}
-              onValueChange={(v) => updateField('fontFamily', v || undefined)}
-              disabled={disabled}
+        ))}
+        <label className="production-field">
+          Tipografía
+          <select
+            value={brandKit?.fontFamily ?? ''}
+            onChange={(event) => update('fontFamily', event.target.value || undefined)}
+          >
+            <option value="">Usar tipografía de la plantilla</option>
+            {DEFAULT_FONT_OPTIONS.map((font) => (
+              <option key={font.value} value={font.value}>
+                {font.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="production-actions">
+          <button
+            type="button"
+            className="production-secondary"
+            onClick={() => onBrandKitChange({ logoPosition: 'top-right', logoScale: 1 })}
+          >
+            Restablecer
+          </button>
+          {brandKit && (
+            <button
+              className="production-link"
+              type="button"
+              onClick={() => onBrandKitChange(null)}
             >
-              <SelectTrigger className="h-8 text-sm">
-                <SelectValue placeholder="Use template default" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Arial">Use template default</SelectItem>
-                {DEFAULT_FONT_OPTIONS.map((font) => (
-                  <SelectItem key={font.value} value={font.value}>
-                    <span style={{ fontFamily: font.value }}>{font.label}</span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Actions */}
-          <div className="flex gap-2 pt-2">
-            <Button size="sm" variant="outline" onClick={handleReset} disabled={disabled}>
-              <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
-              Reset
-            </Button>
-            {hasAnyValue && (
-              <Button size="sm" variant="destructive" onClick={handleClear} disabled={disabled}>
-                <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-                Clear All
-              </Button>
-            )}
-          </div>
+              Quitar kit
+            </button>
+          )}
         </div>
-      )}
-    </Card>
-  );
-}
-
-/**
- * Color input with native color picker and hex text input
- */
-function ColorInput({
-  label,
-  value,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  value: string | undefined;
-  onChange: (value: string | undefined) => void;
-  disabled: boolean;
-}) {
-  return (
-    <div className="space-y-1">
-      <Label className="text-xs">{label}</Label>
-      <div className="flex gap-2 items-center">
-        <input
-          type="color"
-          value={value ?? '#000000'}
-          onChange={(e) => onChange(e.target.value)}
-          disabled={disabled}
-          className="w-8 h-8 rounded border cursor-pointer disabled:opacity-50"
-        />
-        <Input
-          placeholder="#000000"
-          value={value ?? ''}
-          onChange={(e) => {
-            const v = e.target.value;
-            if (v === '') {
-              onChange(undefined);
-            } else if (/^#[0-9A-Fa-f]{0,6}$/.test(v)) {
-              onChange(v);
-            }
-          }}
-          disabled={disabled}
-          className="h-8 text-sm font-mono flex-1"
-        />
-      </div>
-    </div>
+      </fieldset>
+    </details>
   );
 }

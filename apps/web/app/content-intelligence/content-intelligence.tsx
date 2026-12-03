@@ -1,204 +1,115 @@
 'use client';
 
-import { Badge } from '@workspace/ui/components/badge';
-import { Button } from '@workspace/ui/components/button';
-import { Card } from '@workspace/ui/components/card';
-import { Textarea } from '@workspace/ui/components/textarea';
-import { ViralClipsList } from '@/components/viral-clips-list';
-import { useContentAnalysis } from '@/lib/hooks/useContentAnalysis';
+import Link from 'next/link';
 import { useState } from 'react';
-import { toast } from 'sonner';
+import { VideoHeader } from '@/features/video/components/video-header';
+import { AnalysisResults } from '@/features/video/components/analysis-results';
+import { useContentAnalysis } from '@/lib/hooks/useContentAnalysis';
 
-const SAMPLE_TRANSCRIPT = `[00:00 - 00:15] Hey everyone! Did you know that 90% of people who start a YouTube channel quit within the first year? But I'm going to show you the one secret that changed everything for me.
+const SAMPLE_TRANSCRIPT = `[00:00 - 00:15] ¿A qué suena una fotografía? Al observar una copia de las primeras imágenes lunares, casi se puede oír la radio de los astronautas.
+[00:15 - 00:45] En la sala de control, los técnicos preparaban el contacto con la nave. Había que decidir qué encuadre merecía un fotograma y cuándo pulsar el disparador.
+[00:45 - 01:20] Hoy podemos ver el polvo en una bota y la sombra del módulo. Detrás de cada detalle hay una decisión de luz, tiempo y distancia. Volver a mirar esas fotografías también es escuchar aquellas decisiones.`;
 
-[00:15 - 00:45] So here's what most people don't understand about growing on YouTube. It's not about uploading every single day. It's not about having the fanciest equipment. It's about understanding the algorithm and giving it exactly what it wants.
-
-[00:45 - 01:20] Last month, I tried something different. Instead of posting random videos, I analyzed the top 100 videos in my niche. I found three patterns that every single viral video had in common. First, they all started with a hook in the first 3 seconds. Second, they maintained curiosity throughout. And third, they had a clear payoff at the end.
-
-[01:20 - 01:45] Once I implemented these three things, my channel exploded. I went from 500 views per video to over 100,000 in just one month. My subscriber count tripled. And the best part? I was spending less time creating content because I knew exactly what worked.
-
-[01:45 - 02:10] Now, you might be thinking "But my niche is different" - and you're right. Every niche is unique. But these principles apply universally. Whether you're doing gaming, cooking, or business content, the psychology of human attention remains the same.
-
-[02:10 - 02:30] Here's what you need to do right now. Go watch the top 10 videos in your niche. Write down what they do in the first 3 seconds. Notice how they keep you watching. Study their titles and thumbnails. This research phase is crucial.
-
-[02:30 - 02:50] And remember, success on YouTube isn't about luck. It's about understanding what works and consistently applying it. If you want more tips like this, make sure to subscribe and I'll see you in the next video!`;
-
-export default function ContentIntelligencePage() {
+export default function ContentIntelligence({ analysisAvailable }: { analysisAvailable: boolean }) {
   const [transcript, setTranscript] = useState('');
-  const { analyzeContent, isAnalyzing, analysis, error, reset } = useContentAnalysis({
-    onSuccess: (data) => {
-      console.log('Analysis completed:', data);
-    },
-    onError: (error) => {
-      console.error('Analysis failed:', error);
-    },
-  });
-
-  const handleAnalyze = async () => {
-    if (!transcript.trim()) {
-      toast.warning('Please enter a transcript to analyze');
-      return;
-    }
-    await analyzeContent(transcript);
-  };
-
-  const loadSampleTranscript = () => {
-    setTranscript(SAMPLE_TRANSCRIPT);
-    reset();
-  };
-
+  const { analyzeContent, isAnalyzing, analysis, error, reset } = useContentAnalysis();
+  const length = transcript.trim().length;
   return (
-    <div className="container mx-auto py-8 px-4 max-w-6xl">
-      <div className="mb-8">
-        <h1 className="text-4xl font-bold mb-2">Content Intelligence Module</h1>
-        <p className="text-gray-600">AI-powered viral clip detection for short-form content</p>
-        <div className="flex gap-2 mt-3">
-          <Badge variant="outline">GPT-4o</Badge>
-          <Badge variant="outline">Vercel AI SDK</Badge>
-          <Badge variant="outline">Zod Validation</Badge>
-        </div>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Input Section */}
-        <Card className="p-6">
-          <div className="space-y-4">
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <h2 className="text-xl font-semibold">Input Transcript</h2>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={loadSampleTranscript}
-                  disabled={isAnalyzing}
-                >
-                  Load Sample
-                </Button>
-              </div>
-              <Textarea
-                placeholder="Paste your video transcript here... Include timestamps like [00:00 - 00:15] for better results."
-                value={transcript}
-                onChange={(e) => setTranscript(e.target.value)}
-                className="min-h-[400px] font-mono text-sm"
-                disabled={isAnalyzing}
-              />
+    <div className="cb-production">
+      <VideoHeader
+        title="Análisis de texto"
+        description="Pega una transcripción para encontrar ganchos, pasajes y cierres."
+      />
+      <div className="production-equal">
+        <form
+          className="production-pane production-stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (analysisAvailable && length >= 100 && !isAnalyzing)
+              void analyzeContent(transcript, 'auto');
+          }}
+        >
+          <label className="production-field">
+            Transcripción
+            <textarea
+              required
+              minLength={100}
+              rows={10}
+              value={transcript}
+              disabled={isAnalyzing}
+              placeholder="Pega el texto del vídeo. Puedes incluir marcas de tiempo como [00:00 - 00:15]."
+              onChange={(event) => {
+                setTranscript(event.target.value);
+                reset();
+              }}
+            />
+          </label>
+          <div className="production-between">
+            <span className="production-note">
+              Mínimo 100 caracteres · {length.toLocaleString('es-ES')} escritos
+            </span>
+            <button
+              type="button"
+              className="production-link"
+              disabled={isAnalyzing}
+              onClick={() => {
+                setTranscript(SAMPLE_TRANSCRIPT);
+                reset();
+              }}
+            >
+              Cargar texto de ejemplo
+            </button>
+          </div>
+          {!analysisAvailable && (
+            <div className="production-callout">
+              El análisis automático requiere configurar OpenAI en este estudio. Puedes trabajar el
+              guion en el{' '}
+              <Link className="underline" href="/create">
+                chat creativo
+              </Link>
+              .
             </div>
-
-            <div className="flex gap-2">
-              <Button
-                onClick={handleAnalyze}
-                disabled={isAnalyzing || !transcript.trim()}
-                className="flex-1"
-              >
-                {isAnalyzing ? 'Analyzing...' : 'Analyze Content'}
-              </Button>
-              <Button
-                variant="outline"
+          )}
+          <div className="production-actions">
+            <button
+              className="production-action"
+              disabled={!analysisAvailable || length < 100 || isAnalyzing}
+              type="submit"
+            >
+              {isAnalyzing ? 'Analizando…' : 'Analizar texto'}
+            </button>
+            {length > 0 && (
+              <button
+                className="production-secondary"
+                type="button"
+                disabled={isAnalyzing}
                 onClick={() => {
                   setTranscript('');
                   reset();
                 }}
-                disabled={isAnalyzing}
               >
-                Clear
-              </Button>
-            </div>
-
-            {error && (
-              <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
-                <p className="text-sm text-red-800 font-semibold">Error</p>
-                <p className="text-sm text-red-600">{error}</p>
-              </div>
+                Limpiar
+              </button>
             )}
           </div>
-        </Card>
-
-        {/* Info Section */}
-        <Card className="p-6">
-          <h2 className="text-xl font-semibold mb-4">How It Works</h2>
-          <div className="space-y-4 text-sm text-gray-700">
-            <div>
-              <h3 className="font-semibold text-gray-900 mb-1">1. AI Analysis</h3>
-              <p>
-                GPT-4o acts as an expert video editor, analyzing your transcript to find engaging
-                segments with viral potential.
-              </p>
+          {error && (
+            <p role="alert" className="production-alert">
+              {error}
+            </p>
+          )}
+        </form>
+        <section className="production-stack" aria-live="polite" aria-busy={isAnalyzing}>
+          <h2>Fragmentos del texto</h2>
+          {analysis ? (
+            <AnalysisResults analysis={analysis} />
+          ) : (
+            <div className="production-empty">
+              <h3>{isAnalyzing ? 'Buscando fragmentos…' : 'Aún sin analizar'}</h3>
+              <p>Los fragmentos incluirán su intervalo, su gancho y la puntuación del análisis.</p>
             </div>
-
-            <div>
-              <h3 className="font-semibold text-gray-900 mb-1">2. Viral Criteria</h3>
-              <ul className="list-disc list-inside space-y-1 ml-2">
-                <li>Strong hooks that grab attention</li>
-                <li>Complete thoughts (30-90 seconds)</li>
-                <li>Emotional impact and shareability</li>
-                <li>Clear conclusions or payoffs</li>
-              </ul>
-            </div>
-
-            <div>
-              <h3 className="font-semibold text-gray-900 mb-1">3. Structured Output</h3>
-              <p>
-                Using Zod validation, we ensure the AI returns clean JSON data with timestamps,
-                scores, and explanations.
-              </p>
-            </div>
-
-            <div className="pt-4 border-t">
-              <h3 className="font-semibold text-gray-900 mb-2">Viral Score Guide</h3>
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <div className="w-12 h-6 bg-green-500 rounded"></div>
-                  <span>90-100: Extremely Viral</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-12 h-6 bg-blue-500 rounded"></div>
-                  <span>70-89: High Potential</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-12 h-6 bg-yellow-500 rounded"></div>
-                  <span>50-69: Good Potential</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-12 h-6 bg-orange-500 rounded"></div>
-                  <span>30-49: Moderate</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-12 h-6 bg-red-500 rounded"></div>
-                  <span>0-29: Low Potential</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </Card>
+          )}
+        </section>
       </div>
-
-      {/* Results Section */}
-      {analysis && (
-        <div className="mt-8">
-          <Card className="p-6 mb-6">
-            <h2 className="text-xl font-semibold mb-2">Analysis Summary</h2>
-            <p className="text-gray-700">{analysis.analysis_summary}</p>
-            <div className="flex gap-2 mt-3">
-              <Badge>Total Clips: {analysis.total_clips}</Badge>
-              <Badge variant="outline">
-                Avg Score:{' '}
-                {(
-                  analysis.clips.reduce((acc, clip) => acc + clip.viral_score, 0) /
-                  analysis.clips.length
-                ).toFixed(1)}
-              </Badge>
-            </div>
-          </Card>
-
-          <ViralClipsList
-            clips={analysis.clips}
-            onClipSelect={(clip) => {
-              console.log('Selected clip:', clip);
-              // In a real app, this could trigger video player to jump to timestamp
-            }}
-          />
-        </div>
-      )}
     </div>
   );
 }

@@ -4,11 +4,18 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import {
+  CreativeMessageSchema,
   LibraryRefSchema,
   ProjectCommandSchema,
   SourceFilesSchema,
 } from '@workspace/video-project';
-import { getRequestContext, runAction, stageCreativeProposal } from './action-client';
+import {
+  getRequestContext,
+  replyCreativeChat,
+  runAction,
+  stageCreativeProposal,
+  uploadStagedCreativeAsset,
+} from './action-client';
 import { BindingStore } from './binding-store';
 
 async function toolResult(action: () => Promise<unknown>) {
@@ -103,6 +110,37 @@ async function main() {
         annotations: { readOnlyHint: false, destructiveHint: false },
       },
       (input) => toolResult(() => stageCreativeProposal(...scope, { ...input, kind: 'component' }))
+    );
+
+    server.registerTool(
+      'studio_read_creative_chat',
+      {
+        description:
+          'Read the shared Video Wizard creative chat. Requires an active request from the creative chat handoff.',
+        inputSchema: noArguments,
+        annotations: { readOnlyHint: true },
+      },
+      () => toolResult(() => runAction(...scope, 'creative-history'))
+    );
+    server.registerTool(
+      'studio_reply_creative_chat',
+      {
+        description:
+          'Return a reply or script to the shared creative chat before completing the request. Reuse the same UUID on retry.',
+        inputSchema: CreativeMessageSchema,
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      },
+      (input) => toolResult(() => replyCreativeChat(...scope, input))
+    );
+    server.registerTool(
+      'studio_upload_creative_asset',
+      {
+        description:
+          'Upload an image, audio or video from the companion creative-uploads/<request-id>/ directory. Pass the filename only. Requires an active creative handoff.',
+        inputSchema: z.strictObject({ filename: z.string().min(1).max(255) }),
+        annotations: { readOnlyHint: false, destructiveHint: false },
+      },
+      ({ filename }) => toolResult(() => uploadStagedCreativeAsset(...scope, filename))
     );
 
     return server;

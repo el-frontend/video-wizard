@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { and, asc, desc, eq, gt, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   AssetDescriptorSchema,
@@ -13,10 +13,12 @@ import {
 import type { db } from '@/server/db';
 import {
   studioRequests as requests,
+  studioCreativeTurns,
   studioPairings as intents,
   studioBindings as bindings,
 } from '@/server/db/schema';
 import { ValidationError } from '@/server/lib/utils';
+import { CreativeChatService } from './creative-chat-service';
 import { AssetService } from './asset-service';
 import { AudioService } from './audio-service';
 import {
@@ -83,7 +85,8 @@ const ackSchema = z.strictObject({
   note: noteSchema,
 });
 function receipt(row: Row): CompanionRequest {
-  const { sourceCaptions: _captions, ...context } = row.payload;
+  const context = { ...row.payload };
+  delete context.sourceCaptions;
   return {
     ...context,
     ...(row.voice && { voice: row.voice }),
@@ -179,8 +182,54 @@ export class RequestService {
           target: [bindings.ownerId, bindings.projectId, bindings.bindingId],
           set: { digest: hash(token), expires },
         });
+      const [idea] = await tx
+        .select()
+        .from(studioCreativeTurns)
+        .where(
+          and(
+            eq(studioCreativeTurns.ownerId, i.ownerId),
+            eq(studioCreativeTurns.projectId, i.projectId),
+            eq(studioCreativeTurns.id, i.projectId),
+            eq(studioCreativeTurns.status, 'draft')
+          )
+        )
+        .for('update');
+      if (idea?.prompt) {
+        const current = await new ProjectService(tx).get(i.ownerId, i.projectId);
+        await this.createRequest(
+          tx,
+          i.ownerId,
+          i.projectId,
+          {
+            provider,
+            bindingId,
+            baseRevision: current.revision,
+            engine: current.document.engine,
+            selection: { sceneId: null, layerId: null, captionId: null, timeMs: 0 },
+            kind: 'storyboard',
+            message: idea.prompt,
+            creative: true,
+            idempotencyKey: 'first-idea:' + idea.id,
+          },
+          idea.sequence
+        );
+      }
       return { token, bindingId, projectId: i.projectId, provider };
     });
+  }
+  async projectAgents(owner: string, projects: string[]) {
+    if (projects.length === 0) return [];
+    return this.database
+      .selectDistinct({ projectId: bindings.projectId, provider: bindings.provider })
+      .from(bindings)
+      .where(
+        and(
+          eq(bindings.ownerId, owner),
+          inArray(bindings.projectId, projects),
+          gt(bindings.expires, new Date())
+        )
+      )
+      .orderBy(asc(bindings.projectId), asc(bindings.provider));
   }
   async bindings(owner: string, project: string) {
     await new ProjectService(this.database).get(owner, project);
@@ -203,73 +252,98 @@ export class RequestService {
   }
   async create(owner: string, project: string, raw: unknown) {
     const input = parse(CompanionRequestInputSchema, raw);
-    return this.database.transaction(async (tx) => {
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify([owner, project, input.idempotencyKey])},0))`
+    if (input.creative && input.kind !== 'storyboard' && input.kind !== 'component')
+      invalid('Selecciona un storyboard o componente para continuar la conversación.');
+    return this.database.transaction((tx) => this.createRequest(tx, owner, project, input));
+  }
+  private async createRequest(
+    tx: Tx,
+    owner: string,
+    project: string,
+    input: z.infer<typeof CompanionRequestInputSchema>,
+    firstIdeaSequence?: number
+  ) {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify([owner, project, input.idempotencyKey])},0))`
+    );
+    const [old] = await tx
+      .select()
+      .from(requests)
+      .where(
+        and(
+          eq(requests.ownerId, owner),
+          eq(requests.projectId, project),
+          eq(requests.idempotencyKey, input.idempotencyKey)
+        )
       );
-      const [old] = await tx
-        .select()
-        .from(requests)
-        .where(
-          and(
-            eq(requests.ownerId, owner),
-            eq(requests.projectId, project),
-            eq(requests.idempotencyKey, input.idempotencyKey)
-          )
-        );
-      if (old) {
-        if (!isDeepStrictEqual(old.payload, input)) collision();
-        return receipt(old);
-      }
-      const base = await readBaseRevision(tx, owner, project, input.baseRevision);
-      const [binding] = await tx
-        .select()
-        .from(bindings)
-        .where(
-          and(
-            bound(owner, project, input.bindingId),
-            eq(bindings.provider, input.provider),
-            gt(bindings.expires, new Date())
-          )
-        );
-      if (!binding) throw new ProjectNotFoundError('Vínculo no disponible.');
-      const s = input.selection,
-        scene = base.document.scenes.find((a) => a.id === s.sceneId),
-        layer = (scene?.layers ?? base.document.globalAudio).find((l) => l.id === s.layerId);
-      if (
-        input.engine !== base.engine ||
-        base.importContext?.mode === 'original' ||
-        s.timeMs > base.document.durationMs ||
-        (s.sceneId && !scene) ||
-        (s.layerId && !layer) ||
-        (s.captionId &&
-          !(layer?.type === 'captions' && layer.cues.some((c) => c.id === s.captionId)))
-      )
-        invalid('La selección no coincide con la revisión.');
-      if (input.kind === 'voice') requireVoiceTarget(base, s);
-      if (input.kind === 'shorts') {
-        if (!input.sourceAssetId) invalid('Selecciona el video de origen.');
-        const duration = measuredVideo(
-          await new AssetService(tx, this.dir).get(owner, input.sourceAssetId)
-        );
-        if (input.sourceCaptions?.some((c) => c.endMs > duration))
-          invalid('Los subtítulos exceden la duración de la fuente.');
-      } else if (input.sourceAssetId || input.sourceCaptions)
-        invalid('El recurso de origen corresponde a Shorts.');
-      const [r] = await tx
-        .insert(requests)
-        .values({
-          id: randomUUID(),
-          ownerId: owner,
+    if (old) {
+      if (!isDeepStrictEqual(old.payload, input)) collision();
+      return receipt(old);
+    }
+    const base = await readBaseRevision(tx, owner, project, input.baseRevision);
+    const [binding] = await tx
+      .select()
+      .from(bindings)
+      .where(
+        and(
+          bound(owner, project, input.bindingId),
+          eq(bindings.provider, input.provider),
+          gt(bindings.expires, new Date())
+        )
+      );
+    if (!binding) throw new ProjectNotFoundError('Vínculo no disponible.');
+    const s = input.selection,
+      scene = base.document.scenes.find((a) => a.id === s.sceneId),
+      layer = (scene?.layers ?? base.document.globalAudio).find((l) => l.id === s.layerId);
+    if (
+      input.engine !== base.engine ||
+      base.importContext?.mode === 'original' ||
+      s.timeMs > base.document.durationMs ||
+      (s.sceneId && !scene) ||
+      (s.layerId && !layer) ||
+      (s.captionId && !(layer?.type === 'captions' && layer.cues.some((c) => c.id === s.captionId)))
+    )
+      invalid('La selección no coincide con la revisión.');
+    if (input.kind === 'voice') requireVoiceTarget(base, s);
+    if (input.kind === 'shorts') {
+      if (!input.sourceAssetId) invalid('Selecciona el video de origen.');
+      const duration = measuredVideo(
+        await new AssetService(tx, this.dir).get(owner, input.sourceAssetId)
+      );
+      if (input.sourceCaptions?.some((c) => c.endMs > duration))
+        invalid('Los subtítulos exceden la duración de la fuente.');
+    } else if (input.sourceAssetId || input.sourceCaptions)
+      invalid('El recurso de origen corresponde a Shorts.');
+    const [r] = await tx
+      .insert(requests)
+      .values({
+        id: randomUUID(),
+        ownerId: owner,
+        projectId: project,
+        bindingId: binding.bindingId,
+        idempotencyKey: input.idempotencyKey,
+        payload: input,
+        status: 'created',
+      })
+      .returning();
+    if (input.creative) {
+      const queued = { requestId: r.id, source: input.provider, status: 'queued' as const };
+      if (firstIdeaSequence !== undefined) {
+        await tx
+          .update(studioCreativeTurns)
+          .set(queued)
+          .where(eq(studioCreativeTurns.sequence, firstIdeaSequence));
+      } else {
+        await tx.insert(studioCreativeTurns).values({
+          ...queued,
+          id: r.id,
           projectId: project,
-          bindingId: binding.bindingId,
-          idempotencyKey: input.idempotencyKey,
-          payload: input,
-          status: 'created',
-        })
-        .returning();
-      return receipt(r);
-    });
+          ownerId: owner,
+          prompt: input.message,
+        });
+      }
+    }
+    return receipt(r);
   }
   async list(owner: string, project: string) {
     await new ProjectService(this.database).get(owner, project);
@@ -431,6 +505,70 @@ export class RequestService {
       active(r);
       return new ProjectService(tx).get(r.ownerId, r.projectId);
     });
+  }
+  private creative<T>(
+    secret: string,
+    project: string,
+    id: string,
+    callback: (tx: Tx, row: Row) => Promise<T>
+  ) {
+    return this.authorized(
+      secret,
+      project,
+      ['storyboard', 'component'],
+      (tx, row) => {
+        active(row);
+        if (!row.payload.creative) deny();
+        return callback(tx, row);
+      },
+      id
+    );
+  }
+  creativeHistory(secret: string, project: string, id: string) {
+    return this.creative(secret, project, id, async (tx, row) => {
+      const history = await new CreativeChatService(tx).list(row.ownerId, project);
+      // The dispatch already carries the current question.
+      return history.filter((turn) => turn.requestId !== id || turn.status !== 'queued');
+    });
+  }
+  async creativeReply(secret: string, project: string, id: string, read: () => Promise<unknown>) {
+    await this.creative(secret, project, id, async () => undefined);
+    const raw = await read();
+    return this.creative(secret, project, id, (tx, row) =>
+      new CreativeChatService(tx).append(
+        row.ownerId,
+        project,
+        row.id,
+        row.payload.provider,
+        row.payload.message,
+        raw,
+        row.proposalId ? [{ kind: 'proposal', id: row.proposalId }] : []
+      )
+    );
+  }
+  async creativeUpload(
+    secret: string,
+    project: string,
+    id: string,
+    input: () => Parameters<AssetService['ingest']>[1]
+  ) {
+    const owner = await this.creative(secret, project, id, async (_tx, row) => row.ownerId);
+    const { stream, mediaType, filename } = input();
+    if (!/^(image|audio|video)\//i.test(mediaType)) invalid('Envía una imagen, audio o video.');
+    async function* limitedStream() {
+      let size = 0;
+      for await (const chunk of stream) {
+        size += chunk.byteLength;
+        if (size > 50 * 1024 * 1024) invalid('El recurso supera los 50 MiB.');
+        yield chunk;
+      }
+    }
+    const uploaded = await new AssetService(this.database, this.dir).ingest(
+      owner,
+      { filename, mediaType, stream: limitedStream() },
+      (register) => this.creative(secret, project, id, (tx) => register(tx))
+    );
+    return AssetDescriptorSchema.strip().parse(uploaded);
   }
   async assertHumanDelivery(raw: unknown) {
     const input = parse(ProposalDeliverySchema, raw);
@@ -687,8 +825,24 @@ export class RequestService {
     const value = parse(reportSchema, raw);
     if (value.resultRevision && value.resultRevision !== r.resultRevision) deny();
     if (terminal(r)) return receipt(r);
-    if (value.status === 'completed' && !(r.resultRevision || r.ranges || r.proposalId))
-      invalid('Entrega primero el resultado autorizado.');
+    if (value.status === 'completed' && !(r.resultRevision || r.ranges || r.proposalId)) {
+      const reply =
+        r.payload.creative &&
+        (
+          await tx
+            .select({ id: studioCreativeTurns.id })
+            .from(studioCreativeTurns)
+            .where(
+              and(
+                eq(studioCreativeTurns.projectId, r.projectId),
+                eq(studioCreativeTurns.requestId, r.id),
+                isNotNull(studioCreativeTurns.reply)
+              )
+            )
+            .limit(1)
+        )[0];
+      if (!reply) invalid('Entrega primero el resultado autorizado.');
+    }
     if (
       value.status === 'completed' &&
       r.proposalId &&

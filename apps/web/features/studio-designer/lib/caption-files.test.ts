@@ -7,7 +7,7 @@ import {
 import { exampleProject } from '@workspace/video-project/fixtures';
 import { expect, it } from 'vitest';
 import { editCaptions } from './caption-editing';
-import { parseCaptionFile, serializeCaptionFile } from './caption-files';
+import { parseCaptionFile, serializeCaptionFile, serializeProjectCaptions } from './caption-files';
 
 function savedCues(cues: CaptionCue[]) {
   const project = applyCommand(exampleProject(), {
@@ -224,4 +224,25 @@ it('decodes common WebVTT references and preserves the imported cue payload', ()
   const [cue] = parseCaptionFile(file, 'vtt');
   expect(cue?.text).toBe('A\u00a0B \u200e\u200f &copy;');
   expect(serializeCaptionFile([cue!], 'vtt')).toBe(file);
+});
+
+it('exports the project clock across scenes, preserving literal WebVTT text, markup and internal timestamps', () => {
+  const document = exampleProject();
+  const captions = document.scenes[0]!.layers.find((l) => l.type === 'captions')!;
+  const cues = parseCaptionFile(
+    'WEBVTT\n\n00:00.125 --> 00:00.375\nBjörk &amp; &lt;música&gt; --&gt;\n\n00:00.400 --> 00:00.950\n<i>Café</i> <00:00.620>lunar\n',
+    'vtt'
+  );
+  document.scenes = [
+    { id: 'intro', durationMs: 58800, layers: [] },
+    { id: 'verse', durationMs: 4200, layers: [{ ...captions, startMs: 950, endMs: 4200, cues }] },
+  ];
+  const vtt = serializeProjectCaptions(document, 'vtt');
+  expect(parseCaptionFile(vtt, 'vtt')).toMatchObject([
+    { startMs: 59875, endMs: 60125, text: 'Björk & <música> -->' },
+    { startMs: 60150, endMs: 60700, vttSourceText: '<i>Café</i> <00:01:00.370>lunar' },
+  ]);
+  expect(serializeProjectCaptions(document, 'srt')).toContain(
+    '00:00:59,875 --> 00:01:00,125\nBjörk & <música> -->'
+  );
 });

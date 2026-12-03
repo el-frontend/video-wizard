@@ -123,3 +123,37 @@ def test_crop_requires_the_exact_output_generated_for_this_operation(
             },
         )
     assert response.status_code == 502
+
+
+def test_voice_notes_use_local_transcription_and_release_the_ephemeral_recording(monkeypatch, tmp_path, machine):
+    import main
+
+    monkeypatch.chdir(tmp_path)
+    paths = []
+    captured = {}
+
+    def service(**options):
+        captured.update(options)
+        def transcribe(path, work_dir):
+            paths.append(Path(path))
+            assert Path(path).read_bytes() == b"recorded note"
+            return {"full_text": "La luna suena."}
+        return SimpleNamespace(transcribe_video=transcribe)
+
+    monkeypatch.setattr(main, "USE_OPENAI_API", True)
+    monkeypatch.setattr(main, "AudioService", service)
+    main.local_voice_audio.cache_clear()
+    try:
+        client = TestClient(main.app)
+        assert client.post("/studio/transcribe-voice").status_code == 401
+        response = client.post(
+            "/studio/transcribe-voice",
+            files={"file": ("nota.webm", b"recorded note", "audio/webm")},
+            headers=machine("voice.transcribe"),
+        )
+        assert response.status_code == 200
+        assert response.json() == {"text": "La luna suena."}
+        assert captured["use_openai_api"] is False
+        assert paths and not paths[0].exists()
+    finally:
+        main.local_voice_audio.cache_clear()

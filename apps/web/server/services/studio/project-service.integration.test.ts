@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { validateForExport, type LibraryEntry } from '@workspace/video-project';
+import { applyCommand, validateForExport, type LibraryEntry } from '@workspace/video-project';
 import { exampleProject } from '@workspace/video-project/fixtures';
 import { eq, sql } from 'drizzle-orm';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { studioProjectRevisions } from '@/server/db/schema';
+import { studioAssets, studioProjectRevisions } from '@/server/db/schema';
 import { openStudioTestDb } from '@/test/studio-db';
 import { ValidationError } from '@/server/lib/utils';
 
@@ -33,6 +33,78 @@ describe('ProjectService with PostgreSQL', () => {
       canvas: { width: 1920, height: 1080, fps: 24 },
     });
   }
+
+  it('saves and restores owner image covers independently of the video layers', async () => {
+    const image = randomUUID(),
+      foreign = randomUUID(),
+      audio = randomUUID();
+    await fixture.db.insert(studioAssets).values([
+      {
+        id: image,
+        ownerId: owner,
+        name: 'Luna',
+        mediaType: 'image/png',
+        hash: 'f'.repeat(64),
+        sizeBytes: 32,
+        hasAudio: false,
+      },
+      {
+        id: foreign,
+        ownerId: otherOwner,
+        name: 'Mar',
+        mediaType: 'image/jpeg',
+        hash: 'a'.repeat(64),
+        sizeBytes: 32,
+        hasAudio: false,
+      },
+      {
+        id: audio,
+        ownerId: owner,
+        name: 'Voz',
+        mediaType: 'audio/wav',
+        hash: 'b'.repeat(64),
+        sizeBytes: 32,
+        hasAudio: true,
+      },
+    ]);
+    const initial = await create();
+    const id = initial.document.id;
+    for (const invalid of [foreign, audio, randomUUID()]) {
+      await expect(
+        service.save(owner, id, {
+          baseRevision: initial.revision,
+          document: applyCommand(initial.document, { type: 'set-cover', assetId: invalid }),
+        })
+      ).rejects.toBeInstanceOf(ValidationError);
+    }
+    expect(await service.get(owner, id)).toStrictEqual(initial);
+    const saved = await service.save(owner, id, {
+      baseRevision: initial.revision,
+      document: applyCommand(initial.document, { type: 'set-cover', assetId: image }),
+    });
+    expect(saved.document).toStrictEqual({ ...initial.document, coverAssetId: image });
+    expect(
+      (await service.list(owner)).items.find((project) => project.id === id)?.coverAssetId
+    ).toBe(image);
+    const copy = await service.duplicate(owner, id, {
+      baseRevision: saved.revision,
+      engine: 'hyperframes',
+    });
+    expect(copy.document.coverAssetId).toBe(image);
+    const cleared = await service.save(owner, id, {
+      baseRevision: saved.revision,
+      document: applyCommand(saved.document, { type: 'set-cover', assetId: null }),
+    });
+    expect(cleared.document).toStrictEqual(initial.document);
+    expect((await service.getRevision(owner, id, saved.revision)).document.coverAssetId).toBe(
+      image
+    );
+    const restored = await service.restore(owner, id, {
+      baseRevision: cleared.revision,
+      targetRevision: saved.revision,
+    });
+    expect(restored.document).toStrictEqual(saved.document);
+  });
 
   it('creates a blank project with a server-issued revision and authenticated owner', async () => {
     const created = await create();
@@ -320,6 +392,8 @@ describe('ProjectService with PostgreSQL', () => {
         engine: 'remotion',
         canvas: { width: 1080, height: 1920, fps: 30 },
         durationMs: 0,
+        sceneCount: 0,
+        readOnly: false,
         updatedAt: tiedTime,
       }))
     );
@@ -403,6 +477,8 @@ describe('ProjectService with PostgreSQL', () => {
               engine: 'hyperframes',
               canvas: { width: 1080, height: 1920, fps: 30 },
               durationMs: 7200,
+              sceneCount: document.scenes.length,
+              readOnly: false,
               updatedAt,
             },
           ],

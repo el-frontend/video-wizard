@@ -19,7 +19,7 @@ it('allFunctionalPagesRequireSession', () => {
     pages
       .filter((file) => !readFileSync(join('app', file), 'utf8').includes('workspacePage('))
       .sort()
-  ).toEqual(['signin/page.tsx', 'signup/page.tsx']);
+  ).toEqual(['cli/authorize/page.tsx', 'docs/page.tsx', 'signin/page.tsx', 'signup/page.tsx']);
 });
 
 it('resolves the owner before private reads and preserves repeated local query parameters', async () => {

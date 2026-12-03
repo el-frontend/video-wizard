@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ProjectRecord } from '@workspace/video-project';
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import type { ProjectDraft, ProjectRecord } from '@workspace/video-project';
 import { projectRequest, projectsUrl } from '@/features/studio-projects/project-api';
 import type { RevisionPage } from '@/server/services/studio/project-service';
+import { CabinaDeck } from '@/components/cabina/cabina-deck';
+import { engineName } from '@/features/studio-projects/project-labels';
+import { DocumentComparison } from './document-comparison';
+import { projectViewUrl } from './project-navigation';
 
 const labels = {
   create: 'Creación',
@@ -13,85 +18,169 @@ const labels = {
 };
 export function RevisionHistory({
   record,
+  draft,
+  compare,
+  revision,
   disabled,
   onRestore,
 }: {
   record: ProjectRecord;
+  draft: ProjectDraft;
+  compare?: boolean;
+  revision?: string;
   disabled: boolean;
   onRestore: (target: string) => void;
 }) {
-  const [open, setOpen] = useState(false),
-    [page, setPage] = useState<RevisionPage | null>(null),
-    [error, setError] = useState(''),
+  const [page, setPage] = useState<RevisionPage | null>(null);
+  const [selected, select] = useState(revision ?? record.revision);
+  const [loadedSnapshot, setSnapshot] = useState<ProjectRecord>();
+  const snapshot =
+    selected === record.revision
+      ? record
+      : loadedSnapshot?.revision === selected
+        ? loadedSnapshot
+        : undefined;
+  const [error, setError] = useState(''),
+    [readFailure, setReadFailure] = useState<{ id: string; message: string }>(),
     [loading, setLoading] = useState(false);
-  const controller = useRef<AbortController | null>(null);
+  const readError = readFailure?.id === selected ? readFailure.message : '';
   const url = projectsUrl + '/' + encodeURIComponent(record.document.id) + '/revisions';
-  const read = useCallback(
-    async (cursor: string | null, signal: AbortSignal) => {
+  const list = useCallback(
+    async (cursor: string | null, signal?: AbortSignal) => {
       setLoading(true);
       setError('');
       try {
-        const result = await projectRequest<RevisionPage>(
+        const next = await projectRequest<RevisionPage>(
           url + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''),
           { signal }
         );
-        if (!signal.aborted)
+        if (!signal?.aborted)
           setPage((prev) =>
-            cursor && prev ? { ...result, items: [...prev.items, ...result.items] } : result
+            cursor && prev ? { ...next, items: [...prev.items, ...next.items] } : next
           );
-      } catch (e) {
-        if (!signal.aborted)
-          setError(e instanceof Error ? e.message : 'No se pudo leer el historial.');
+      } catch (cause) {
+        if (!signal?.aborted)
+          setError(cause instanceof Error ? cause.message : 'No se pudo leer el historial.');
       } finally {
-        if (!signal.aborted) setLoading(false);
+        if (!signal?.aborted) setLoading(false);
       }
     },
     [url]
   );
   useEffect(() => {
-    if (!open) return;
-    const request = new AbortController();
-    controller.current = request;
-    setPage(null);
-    void read(null, request.signal);
-    return () => request.abort();
-  }, [open, record.revision, read]);
+    const controller = new AbortController();
+    void projectRequest<RevisionPage>(url, { signal: controller.signal })
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setPage(result);
+          setError('');
+        }
+      })
+      .catch((cause: Error) => {
+        if (!controller.signal.aborted) setError(cause.message);
+      });
+    return () => controller.abort();
+  }, [url, record.revision]);
+  useEffect(() => {
+    const controller = new AbortController();
+    if (selected === record.revision) return;
+    void projectRequest<ProjectRecord>(url + '/' + encodeURIComponent(selected), {
+      signal: controller.signal,
+    })
+      .then((value) => {
+        if (!controller.signal.aborted) {
+          setSnapshot(value);
+          setReadFailure(undefined);
+        }
+      })
+      .catch((cause: Error) => {
+        if (!controller.signal.aborted) setReadFailure({ id: selected, message: cause.message });
+      });
+    return () => controller.abort();
+  }, [record, selected, url]);
   return (
-    <details className="studio-catalog p-3" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="cursor-pointer">Historial de revisiones</summary>
-      <ol className="divide-y">
-        {page?.items.map((r, i) => (
-          <li className="flex flex-wrap items-center justify-between gap-2 py-2" key={r.revision}>
-            <span>
-              {labels[r.operation]} ·{' '}
-              <time dateTime={r.createdAt}>{new Date(r.createdAt).toLocaleString('es')}</time>
-            </span>
-            {r.revision === record.revision ? (
-              <strong>Actual</strong>
-            ) : (
+    <div className="cb-history-view">
+      <div className="cb-history-list">
+        <h2>Revisiones guardadas</h2>
+        <ol>
+          {page?.items.map((r) => (
+            <li key={r.revision}>
               <button
+                type="button"
+                aria-pressed={selected === r.revision}
+                onClick={() => select(r.revision)}
+              >
+                <span>
+                  <strong>
+                    {labels[r.operation]} · {r.revision.slice(0, 8)}
+                  </strong>
+                  <small>
+                    <time dateTime={r.createdAt}>{new Date(r.createdAt).toLocaleString('es')}</time>
+                  </small>
+                </span>
+                {r.revision === record.revision && <span>Actual</span>}
+              </button>
+            </li>
+          ))}
+        </ol>
+        {page?.nextCursor && (
+          <button
+            className="studio-secondary"
+            disabled={loading}
+            onClick={() => void list(page.nextCursor)}
+          >
+            Cargar revisiones anteriores
+          </button>
+        )}
+        {loading && <p role="status">Cargando historial…</p>}
+        {error && <p role="alert">{error}</p>}
+      </div>
+      <section className="cb-stack">
+        {readError && <p role="alert">{readError}</p>}
+        {snapshot ? (
+          <>
+            <div className="cb-between">
+              <h2>Revisión {snapshot.revision.slice(0, 8)}</h2>
+              {!compare && (
+                <Link
+                  className="cb-quiet"
+                  href={
+                    projectViewUrl(record.document.id, 'compare') +
+                    '&revision=' +
+                    encodeURIComponent(snapshot.revision)
+                  }
+                >
+                  Comparar borrador
+                </Link>
+              )}
+            </div>
+            {compare ? (
+              <DocumentComparison base={snapshot.document} next={draft} />
+            ) : (
+              <CabinaDeck
+                title={snapshot.document.title}
+                coverAssetId={snapshot.document.coverAssetId}
+                projectId={snapshot.document.id}
+                durationMs={snapshot.document.durationMs}
+                revision={snapshot.revision}
+                engine={engineName[snapshot.document.engine]}
+              />
+            )}
+            {snapshot.revision !== record.revision && (
+              <button
+                type="button"
                 className="studio-secondary"
                 disabled={disabled}
-                aria-label={'Restaurar revisión ' + (i + 1)}
-                onClick={() => onRestore(r.revision)}
+                onClick={() => onRestore(snapshot.revision)}
               >
-                Restaurar
+                Restaurar esta revisión
               </button>
             )}
-          </li>
-        ))}
-      </ol>
-      {page?.nextCursor && (
-        <button
-          disabled={loading}
-          onClick={() =>
-            controller.current && void read(page.nextCursor, controller.current.signal)
-          }
-        >
-          Cargar revisiones anteriores
-        </button>
-      )}
-      <p role="status">{loading ? 'Cargando historial…' : error}</p>
-    </details>
+          </>
+        ) : (
+          !readError && <p role="status">Cargando revisión…</p>
+        )}
+      </section>
+    </div>
   );
 }

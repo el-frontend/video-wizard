@@ -18,6 +18,8 @@ export function useCompanion(project: string, open: boolean) {
     [receipts, setReceipts] = useState<CompanionRequest[]>([]);
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [readError, setReadError] = useState('');
   const flight = useRef(false),
     last = useRef<{ body: string; key: string } | null>(null);
   const base = '/api/studio/projects/' + project;
@@ -28,9 +30,24 @@ export function useCompanion(project: string, open: boolean) {
         projectRequest<CompanionRequest[]>(base + '/requests', { signal }),
       ]);
       if (!signal?.aborted) {
+        setReady(true);
+        setReadError('');
         setBindings(b);
         setTarget((current) => {
-          if (!current) return b[0] ? { id: b[0].bindingId, unavailable: false } : null;
+          if (!current) {
+            let preferred: string | null = null;
+            try {
+              preferred = sessionStorage.getItem('studio:binding:' + project);
+            } catch {
+              /* Optional preference. */
+            }
+            if (preferred)
+              return {
+                id: preferred,
+                unavailable: !b.some((item) => item.bindingId === preferred),
+              };
+            return b[0] ? { id: b[0].bindingId, unavailable: false } : null;
+          }
           if (!current.unavailable && !b.some((item) => item.bindingId === current.id))
             return { ...current, unavailable: true };
           return current;
@@ -50,7 +67,10 @@ export function useCompanion(project: string, open: boolean) {
       try {
         await refresh(abort.signal);
       } catch (e) {
-        if (!abort.signal.aborted) setError((e as Error).message);
+        if (!abort.signal.aborted) {
+          setReadError((e as Error).message);
+          setReady(true);
+        }
       } finally {
         active = false;
       }
@@ -96,6 +116,22 @@ export function useCompanion(project: string, open: boolean) {
   }
   function selectBinding(id: string) {
     setTarget({ id, unavailable: false });
+    try {
+      sessionStorage.setItem('studio:binding:' + project, id);
+    } catch {
+      /* Keep this session in memory. */
+    }
   }
-  return { bindings, target, selectBinding, receipts, busy, error, run, send, pair };
+  return {
+    bindings,
+    target,
+    selectBinding,
+    receipts,
+    busy,
+    ready,
+    error: error || readError,
+    run,
+    send,
+    pair,
+  };
 }

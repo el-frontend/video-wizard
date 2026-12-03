@@ -7,10 +7,14 @@ export function ImportSource({
   owner,
   kind,
   sources,
+  labels,
+  chooser = false,
 }: {
   owner: string;
   kind: ImportContext['kind'];
   sources: string[];
+  labels?: Record<string, string>;
+  chooser?: boolean;
 }) {
   const [id, setId] = useState(sources[0] ?? ''),
     [busy, setBusy] = useState(false),
@@ -43,23 +47,34 @@ export function ImportSource({
   }
   if (!sources.length) return null;
   return (
-    <section aria-label="Importar al diseñador" className="studio-catalog p-3">
-      {kind === 'motion-studio' && (
+    <section
+      aria-label="Importar al diseñador"
+      className={chooser ? 'cb-form' : 'studio-catalog p-3'}
+    >
+      {(chooser || kind === 'motion-studio') && (
         <label>
-          Fuente de Motion Studio{' '}
+          {kind === 'motion-studio' ? 'Fuente de Motion Studio' : 'Trabajo de Video Wizard'}
           <select value={id} onChange={(e) => setId(e.target.value)}>
             {sources.map((s) => (
-              <option key={s}>{s}</option>
+              <option key={s} value={s}>
+                {labels?.[s] ?? s}
+              </option>
             ))}
           </select>
         </label>
       )}
-      <button className="studio-secondary" onClick={() => void submit()} disabled={busy}>
+      <button
+        className={chooser ? 'studio-primary' : 'studio-secondary'}
+        onClick={() => void submit()}
+        disabled={busy}
+      >
         {busy
           ? 'Importando…'
-          : kind === 'legacy-job'
-            ? 'Abrir este trabajo en el diseñador'
-            : 'Importar al diseñador'}
+          : chooser
+            ? 'Abrir importación'
+            : kind === 'legacy-job'
+              ? 'Abrir este trabajo en el diseñador'
+              : 'Importar al diseñador'}
       </button>
       {error && <p role="alert">{error}</p>}
     </section>

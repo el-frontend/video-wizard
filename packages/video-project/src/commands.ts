@@ -47,6 +47,7 @@ const patch = z
 export const ProjectCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('set-canvas'), canvas: CanvasSchema }),
   z.strictObject({ type: z.literal('set-title'), title: IdSchema }),
+  z.strictObject({ type: z.literal('set-cover'), assetId: z.uuid().nullable() }),
   z.strictObject({ type: z.literal('add-scene'), scene: SceneSchema, ...sibling }),
   z.strictObject({ type: z.literal('remove-scene'), ...scene }),
   z.strictObject({ type: z.literal('reorder-scene'), ...scene, ...sibling }),
@@ -150,6 +151,10 @@ export function applyCommand(project: ProjectDraft, input: ProjectCommand): Proj
       break;
     case 'set-title':
       draft.title = command.title;
+      break;
+    case 'set-cover':
+      if (command.assetId === null) delete draft.coverAssetId;
+      else draft.coverAssetId = command.assetId;
       break;
     case 'add-scene':
       insert(scenes, command.scene, command.beforeId);

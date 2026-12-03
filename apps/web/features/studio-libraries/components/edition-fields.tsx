@@ -14,6 +14,7 @@ export function useIdentity(entry: LibraryEntry | undefined, nextVersion: number
   const [name, setName] = useState(entry?.name ?? ''),
     [copy, setCopy] = useState(!entry);
   return {
+    name,
     data: () => ({
       name: name.trim(),
       id: copy || !entry ? crypto.randomUUID() : entry.id,

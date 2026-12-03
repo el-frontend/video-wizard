@@ -67,7 +67,7 @@ function detectSilences(
         start: current.end,
         end: next.start,
         duration: gap,
-        description: `${(durationMs / 1000).toFixed(1)}s silence between segments ${i + 1} and ${i + 2}`,
+        description: `${(durationMs / 1000).toFixed(1)} s de silencio entre los segmentos ${i + 1} y ${i + 2}`,
         gapAfterIndex: i,
       });
     }
@@ -135,8 +135,8 @@ function detectFillerWords(subtitles: SubtitleInput[], fillerWords: string[]): D
         end: subtitle.end,
         duration: subtitle.end - subtitle.start,
         description: isEntirelyFiller
-          ? `Segment "${subtitle.text}" is entirely filler`
-          : `Contains filler: ${matched.join(', ')}`,
+          ? `El segmento «${subtitle.text}» contiene solo muletillas`
+          : `Muletillas · ${matched.join(', ')}`,
         matchedFillers: matched,
       });
     }
@@ -167,7 +167,7 @@ function detectShortSegments(
         start: subtitle.start,
         end: subtitle.end,
         duration,
-        description: `Short segment (${((duration * timeScale) / 1000).toFixed(2)}s): "${subtitle.text}"`,
+        description: `Segmento de ${((duration * timeScale) / 1000).toFixed(2)} s · «${subtitle.text}»`,
       });
     }
   }

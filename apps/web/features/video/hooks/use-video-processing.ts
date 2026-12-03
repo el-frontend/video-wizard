@@ -4,9 +4,9 @@ import { authenticatedFetch, workspaceIdentity } from '@/lib/authenticated-fetch
 import type { ContentAnalysis } from '@/lib/types/content-intelligence';
 import { useState } from 'react';
 import { formatTranscriptForAI, validateVideoFile } from '../lib/utils';
-import { registerSource, transcribeSource } from '@/features/studio-shorts/lib/api';
+import { transcribeSource } from '@/features/studio-shorts/lib/api';
 import { toLegacySeconds } from '@/features/studio-shorts/lib/timing';
-import { isYouTubeUrl } from '../lib/youtube';
+import { hasVideoSource, selectedVideo, type LibraryVideo } from '../lib/video-source';
 import type {
   AspectRatio,
   TranscriptionResult,
@@ -33,6 +33,7 @@ export function useVideoProcessing(options?: UseVideoProcessingOptions) {
     file: null,
     youtubeUrl: '',
     inputMode: 'file',
+    libraryVideo: null,
     aspectRatio: '9:16' as AspectRatio,
     currentStep: 'idle',
     sourceAssetId: '',
@@ -51,7 +52,7 @@ export function useVideoProcessing(options?: UseVideoProcessingOptions) {
 
     const validation = validateVideoFile(file);
     if (!validation.valid) {
-      setState((prev) => ({ ...prev, error: validation.error || '' }));
+      setState((prev) => ({ ...prev, file: null, error: validation.error || '' }));
       return;
     }
 
@@ -60,6 +61,10 @@ export function useVideoProcessing(options?: UseVideoProcessingOptions) {
 
   const setYoutubeUrl = (youtubeUrl: string) => {
     setState((prev) => ({ ...prev, youtubeUrl, error: '' }));
+  };
+
+  const setLibraryVideo = (libraryVideo: LibraryVideo | null) => {
+    setState((prev) => ({ ...prev, libraryVideo, error: '' }));
   };
 
   const setInputMode = (inputMode: VideoInputMode) => {
@@ -79,6 +84,7 @@ export function useVideoProcessing(options?: UseVideoProcessingOptions) {
       file: null,
       youtubeUrl: '',
       inputMode: 'file',
+      libraryVideo: null,
       aspectRatio: '9:16' as AspectRatio,
       currentStep: 'idle',
       sourceAssetId: '',
@@ -91,10 +97,7 @@ export function useVideoProcessing(options?: UseVideoProcessingOptions) {
   };
 
   const processVideo = async () => {
-    const isYouTube = state.inputMode === 'youtube';
-
-    if (!isYouTube && !state.file) return;
-    if (isYouTube && !isYouTubeUrl(state.youtubeUrl)) return;
+    if (!hasVideoSource(state)) return;
 
     const operation = workspaceIdentity();
     try {
@@ -102,19 +105,16 @@ export function useVideoProcessing(options?: UseVideoProcessingOptions) {
       // Step 1: Get video to server (upload or YouTube download)
       updateState({
         currentStep: 'uploading',
-        progress: isYouTube ? 'Downloading video from YouTube...' : 'Uploading video to server...',
+        progress: 'Preparando el vídeo de origen…',
         error: '',
       });
 
-      const asset = await registerSource(
-        isYouTube ? state.youtubeUrl : state.file!,
-        operation.signal
-      );
+      const asset = await selectedVideo(state, operation.signal);
       operation.signal.throwIfAborted();
       updateState({
         sourceAssetId: asset.id,
         currentStep: 'transcribing',
-        progress: 'Extracting audio and generating subtitles...',
+        progress: 'Extrayendo el audio y transcribiendo el vídeo…',
       });
       const { cues, language } = await transcribeSource(asset.id, operation.signal);
       operation.signal.throwIfAborted();
@@ -129,13 +129,13 @@ export function useVideoProcessing(options?: UseVideoProcessingOptions) {
       updateState({
         transcription: transcriptionData,
         language: detectedLanguage,
-        progress: `Transcription complete: ${transcriptionData.segment_count} segments (${detectedLanguage.toUpperCase()})`,
+        progress: `Transcripción disponible · ${transcriptionData.segment_count} segmentos (${detectedLanguage.toUpperCase()})`,
       });
 
       // Step 3: Analyze with AI
       updateState({
         currentStep: 'analyzing',
-        progress: 'Analyzing content with AI to find viral clips...',
+        progress: 'Buscando momentos en la transcripción…',
       });
 
       const formattedTranscript = formatTranscriptForAI(transcriptionData.segments);
@@ -153,26 +153,26 @@ export function useVideoProcessing(options?: UseVideoProcessingOptions) {
       });
 
       if (!analysisResponse.ok) {
-        throw new Error('Error analyzing content');
+        throw new Error('No se pudo completar el análisis.');
       }
 
       const analysisData = await analysisResponse.json();
       operation.signal.throwIfAborted();
 
       if (!analysisData.success || !analysisData.data) {
-        throw new Error(analysisData.error || 'Analysis error');
+        throw new Error(analysisData.error || 'No se pudo analizar la transcripción.');
       }
 
       updateState({
         analysis: analysisData.data,
         currentStep: 'complete',
-        progress: 'Process completed! Viral clips found.',
+        progress: 'Análisis completado.',
       });
 
       options?.onComplete?.(analysisData.data, asset.id, transcriptionData);
     } catch (err) {
       console.error('Processing error:', err);
-      const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+      const errorMessage = err instanceof Error ? err.message : 'No se pudo procesar el vídeo.';
       updateState({
         error: errorMessage,
         currentStep: 'error',
@@ -186,6 +186,7 @@ export function useVideoProcessing(options?: UseVideoProcessingOptions) {
     setFile,
     setYoutubeUrl,
     setInputMode,
+    setLibraryVideo,
     setAspectRatio,
     processVideo,
     resetState,
