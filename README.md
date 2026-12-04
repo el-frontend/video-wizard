@@ -18,6 +18,12 @@ Open [the in-app documentation](http://app.video-wizard.localhost:3000/docs) in
 a running local instance for the first-project walkthrough, CLI commands, and
 MCP setup for Codex and Claude Code.
 
+## Studio tour
+
+[![Play the Studio tour, from script to final cut](./docs/media/studio-tour.jpg)](./docs/media/studio-tour.mp4?raw=true)
+
+[Watch the 60-second tour](./docs/media/studio-tour.mp4?raw=true) to see clip selection, captions, voice generation, and the final export. The tour features Spanish on-screen text and instrumental music.
+
 ## Agent skills
 
 Launch Codex or Claude Code from the repository root to use the shared skills.
